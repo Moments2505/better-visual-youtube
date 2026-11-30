@@ -2644,6 +2644,27 @@ Click on the questionmark for more and updated information about these artifacts
         const spreadCfg = SettingsConfig.find(s => s.name === 'spread');
         if (spreadCfg) spreadCfg.max = 200;
         if (this.spread > 200) this.set('spread', 200, true, true);
+        const al = this.ambientlight;
+        if (al && al.projector instanceof ProjectorWebGL && al.projectorListElem) {
+          try {
+            if (typeof window !== 'undefined' && al.projector.handleWindowResize) {
+              off(window, 'resize', al.projector.handleWindowResize, false);
+            }
+            al.projectorListElem.textContent = '';
+            al.projector = new Projector2d(al, al.projectorListElem, al.initProjectorListeners, this);
+            if (al.nonHdrProjectorBuffer && al.nonHdrProjectorBuffer.elem && al.nonHdrProjectorBuffer.elem.ctx instanceof WebGLContext) {
+              const fallbackElem = new SafeOffscreenCanvas(1, 1, true);
+              const fallbackCtx = fallbackElem.getContext('2d', ctxOptions);
+              al.nonHdrProjectorBuffer = { elem: fallbackElem, ctx: fallbackCtx };
+              al.projectorBuffer = al.nonHdrProjectorBuffer;
+            }
+            if (typeof al.recreateProjectors === 'function') al.recreateProjectors();
+            if (typeof al.initProjectorListeners === 'function') al.initProjectorListeners();
+            al.sizesChanged = true;
+            al.buffersCleared = true;
+            al.canvassesInvalidated = true;
+          } catch (_) {}
+        }
       };
       this.updateWebGLCrashDescription = () => {};
       this.onCloseMenu = () => {};
@@ -3143,6 +3164,7 @@ Click on the questionmark for more and updated information about these artifacts
         if (this.blurLostCount >= 3) {
           console.error('ProjectorWebGL blur context was lost 3 times. The current restoration has been aborted to prevent an infinite restore loop.');
           this.setWebGLWarning('3 times restore');
+          this.settings.handleWebGLCrash();
           return;
         }
         await new Promise(resolve => requestAnimationFrame(resolve));
@@ -3173,6 +3195,7 @@ Click on the questionmark for more and updated information about these artifacts
         if (this.lostCount >= 3) {
           console.error('ProjectorWebGL context restore failed 3 times');
           this.setWebGLWarning('3 times restore');
+          this.settings.handleWebGLCrash();
           return;
         }
         try {
@@ -3287,26 +3310,19 @@ Click on the questionmark for more and updated information about these artifacts
       }
     }
     async getMajorPerformanceCaveatDetected() {
-      try {
-        return (await storage.get('majorPerformanceCaveatDetected')) || false;
-      } catch (ex) {
-        SentryReporter.captureException(ex);
-      }
+      return !!this.majorPerformanceCaveat;
     }
     async majorPerformanceCaveatDetected() {
+      if (this.majorPerformanceCaveat) return;
       this.majorPerformanceCaveat = true;
-      const detected = await this.getMajorPerformanceCaveatDetected();
-      if (detected) return;
       const message = 'The browser warned that this is a slow device. If you have a graphics card, make sure to enable hardware acceleration in the browser.\n(The resolution setting has been turned down to 25% for better performance)';
       this.setWarning(message, true);
-      this.settings.set('resolution', 25, true);
-      await storage.set('majorPerformanceCaveatDetected', true);
+      if (this.settings.resolution > 25) {
+        this.settings.set('resolution', 25, true, true);
+      }
     }
     async noMajorPerformanceCaveatDetected() {
       this.majorPerformanceCaveat = false;
-      const detected = await this.getMajorPerformanceCaveatDetected();
-      if (detected === false) return;
-      await storage.set('majorPerformanceCaveatDetected', false);
     }
     async initCtx(syncCompilation = false) {
       if (this.cancelCompilation) return false;
@@ -3316,9 +3332,9 @@ Click on the questionmark for more and updated information about these artifacts
         this.cancelCompilation = undefined;
       }
       if ((this.webGLVersion === 2 || this.webGLVersion === 1) && !this.ctx && this.elem) {
-        this.elem.removeEventListener('contextlost', this.onCtxLost);
-        this.elem.removeEventListener('contextrestored', this.onCtxRestored);
-        this.elem.removeEventListener('webglcontextcreationerror', this.onCtxCreationError);
+        this.elem.removeEventListener('webglcontextlost', this.onCtxLost, false);
+        this.elem.removeEventListener('webglcontextrestored', this.onCtxRestored, false);
+        this.elem.removeEventListener('webglcontextcreationerror', this.onCtxCreationError, false);
         this.elem = undefined;
         this.webGLVersion = undefined;
       }
@@ -5123,16 +5139,19 @@ Click on the questionmark for more and updated information about these artifacts
       this.scheduleNextFrameDelayed = () => requestAnimationFrame(this.onNextFrameWrapped);
       this.onNextLimitedFrame = async compose => {
         const time = performance.now();
-        if (this.nextFrameTime && !this.buffersCleared && !this.sizesChanged && !this.sizesInvalidated) {
+        const limitBefore = this.getRealFramerateLimit();
+        const intervalBefore = limitBefore > 0 ? 1000 / limitBefore : 0;
+        const jitterTolerance = intervalBefore > 0 ? Math.min(2.5, intervalBefore * 0.15) : 0;
+        if (this.nextFrameTime && intervalBefore > 0 && !this.buffersCleared && !this.sizesChanged && !this.sizesInvalidated) {
           if (this.settings.frameSync === FRAMESYNC_VIDEOFRAMES && !this.videoIsHidden) {
-            if (this.nextFrameTime > time && this.videoFrameCallbackReceived) {
+            if (this.nextFrameTime - jitterTolerance > time && this.videoFrameCallbackReceived) {
               this.videoFrameCallbackReceived = false;
             }
             if (!this.videoFrameCallbackReceived) {
               this.scheduleNextFrame();
               return;
             }
-          } else if (this.nextFrameTime > time) {
+          } else if (this.nextFrameTime - jitterTolerance > time) {
             this.scheduleNextFrame();
             return;
           }
@@ -5143,7 +5162,14 @@ Click on the questionmark for more and updated information about these artifacts
           return;
         }
         const realFramerateLimit = this.getRealFramerateLimit();
-        this.nextFrameTime = Math.max((this.nextFrameTime || time) + 1000 / realFramerateLimit, time);
+        if (realFramerateLimit > 0) {
+          const interval = 1000 / realFramerateLimit;
+          this.nextFrameTime = (this.nextFrameTime && Math.abs(time - this.nextFrameTime) < interval * 1.5)
+            ? (this.nextFrameTime + interval)
+            : (time + interval);
+        } else {
+          this.nextFrameTime = undefined;
+        }
       };
       this.averageVideoFramesDifference5SecondsThreshold = 0.002;
       this.averageVideoFramesDifference1SecondThreshold = 0.0175;
@@ -5266,7 +5292,7 @@ Click on the questionmark for more and updated information about these artifacts
       this.shouldShow = () => this.settings.enabled && this.isOnVideoPage && !(this.isVrVideo && !this.settings.enableInVRVideos) && this.isInEnabledView();
       this.scheduleBarSizeDetection = async () => {
         try {
-          if (document.hidden) return;
+          if (!this.barDetection || this.barDetection.running || document.hidden) return;
           const docEl = document.documentElement;
           if (docEl && (docEl.getAttribute('data-ylg-scrubbing') === '1' || docEl.getAttribute('data-ylg-player-transition') === '1')) return;
           if (document.querySelector('.ytp-progress-bar-container:hover, .ytp-volume-area:hover, [data-ylg-dragging="1"]')) return;
@@ -6649,8 +6675,10 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
         requestAnimationFrame(this.onNextFrameWrapped);
       } else {
         const realFramerateLimit = this.getRealFramerateLimit();
-        const frameRate = Math.min(Math.max(this.videoFrameRate || 30), realFramerateLimit);
-        setTimeout$1(this.scheduleNextFrameDelayed, frameRate);
+        const targetFps = realFramerateLimit > 0
+          ? Math.min(Math.max(this.videoFrameRate || 30, 1), realFramerateLimit)
+          : Math.max(this.videoFrameRate || 30, 1);
+        setTimeout$1(this.scheduleNextFrameDelayed, Math.max(16, Math.round(1000 / targetFps)));
       }
     }
     detectFrameRate(list, count, currentFrameRate, currentFrameTime, update) {
@@ -6871,7 +6899,8 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       }
       if (hasNewFrame && !dontDrawBuffer && this.projectorBuffer && this.projectorBuffer.elem &&
           typeof window !== 'undefined' && window.YLG_TINT &&
-          typeof window.YLG_TINT.ingestCanvasIfNeeded === 'function') {
+          typeof window.YLG_TINT.ingestCanvasIfNeeded === 'function' &&
+          (!detectBarSize || typeof window.YLG_TINT.isFedByAmbient !== 'function' || !window.YLG_TINT.isFedByAmbient())) {
         try { window.YLG_TINT.ingestCanvasIfNeeded(this.projectorBuffer.elem); } catch (_) {}
       }
       return {
@@ -7130,7 +7159,12 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       }
     });
   };
+  let initAmbientlightPromise = null;
   const tryInitAmbientlight = async () => {
+    if (window.ambientlight) return true;
+    if (initAmbientlightPromise) return initAmbientlightPromise;
+    initAmbientlightPromise = (async () => {
+    try {
     if (window.ambientlight) return true;
     if (!isWatchPageUrl()) return;
     if (!document.querySelector('video')) return;
@@ -7183,6 +7217,11 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       detectWatchPageVideo(ytdAppElem);
     }
     return true;
+    } finally {
+      initAmbientlightPromise = null;
+    }
+    })();
+    return initAmbientlightPromise;
   };
   const getWatchPageViewObserver = function initGetWatchPageViewObserver() {
     let observer;

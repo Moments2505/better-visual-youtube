@@ -40,7 +40,7 @@
   var allowThumbFallback = false;
   var MIN_INTERVAL = 700;          // ≤ ~1.4 Hz; a colour wash does not need more
   var ASYNC_MIN_INTERVAL = 1500;   // lighter ~0.67 Hz async budget during active playback
-  var EXTERNAL_TTL = 3500;         // suppress duplicate video capture while Ambient feeds frames
+  var EXTERNAL_TTL = 5500;         // suppress duplicate video capture across BarDetection's 5s stable cooldown
 
   function onPointerMove() { lastPointerAt = Date.now(); }
   function isFedByAmbient() {
@@ -119,18 +119,25 @@
     return adjust(r, g, b);
   }
 
-  function readFrom(el, isVideo) {
+  function readCanvasResult(el, isVideo) {
     var c = surface();
-    if (!c) return null;
+    if (!c) return { ok: false, color: null };
+    if (!isVideo && typeof el.width === "number" && typeof el.height === "number" && (el.width < 1 || el.height < 1)) {
+      return { ok: false, color: null };
+    }
     try {
       c.clearRect(0, 0, W, H);
       c.drawImage(el, 0, 0, W, H);
       var data = c.getImageData(0, 0, W, H).data;
     } catch (e) {
-      return null;                        // tainted canvas / protected media
+      return { ok: false, color: null };  // tainted canvas / lost context / protected media
     }
     if (isVideo) localReads++;
-    return colorFromPixels(data);
+    return { ok: true, color: colorFromPixels(data) };
+  }
+
+  function readFrom(el, isVideo) {
+    return readCanvasResult(el, isVideo).color;
   }
 
   function publish(color) {
@@ -172,13 +179,14 @@
     if (now - lastPointerAt < 450) return last;
     if (now - lastRun < ASYNC_MIN_INTERVAL) return last;
     if (isInteracting()) return last;
+    var res = readCanvasResult(srcCanvas, false);
+    if (!res.ok) return null;
     lastRun = now;
     lastExternalAt = now;
     externalHits++;
     cancelLocalRvfc();
-    var col = readFrom(srcCanvas, false);
-    if (col) publish(col);
-    return col;
+    if (res.color) publish(res.color);
+    return res.color;
   }
 
   function sample() {

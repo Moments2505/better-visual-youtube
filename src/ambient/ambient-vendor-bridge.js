@@ -87,7 +87,7 @@
     patch[keys.blur] = Math.min(100, patch[keys.blur]);
     patch[keys.brightness] = Math.round(number(amb.brightness, 0, 2, 1) * 100);
     patch[keys.saturation] = Math.round(number(amb.saturation, 0, 2, 1.1) * 100);
-    patch[keys.fpsLimit] = Math.round(number(amb.fpsLimit, 1, 30, 12));
+    patch[keys.fpsLimit] = Math.round(number(amb.fpsLimit, 1, 60, 12));
     patch["setting-spread"] = clampSpread(amb.spread);
     patch["setting-flickerReduction"] = Math.round(number(amb.flickerReduction, 0, 100, 0));
     var barOn = amb.detectBarSize === true;
@@ -131,6 +131,12 @@
     var activeEngine = engine;
     if (!activeEngine || !activeEngine.settings || typeof activeEngine.settings.set !== "function") return false;
     var vendorSettings = activeEngine.settings;
+    if (activeEngine.projector && activeEngine.projector.majorPerformanceCaveat &&
+        (!latest || !latest.ambientLight || latest.ambientLight.quality !== "high") &&
+        patch[keys.quality] > 25) {
+      patch = Object.assign({}, patch);
+      patch[keys.quality] = 25;
+    }
     var changed = [];
     Object.keys(patch).forEach(function (key) {
       var name = key.slice(8); // setting-
@@ -172,11 +178,15 @@
         await activeEngine.projector.updateVibrance();
       }
       if (changed.indexOf("energySaver") !== -1) {
+        activeEngine.nextFrameTime = undefined;
         if (vendorSettings.energySaver && activeEngine.calculateAverageVideoFramesDifference) {
           activeEngine.calculateAverageVideoFramesDifference();
         } else if (!vendorSettings.energySaver && activeEngine.resetAverageVideoFramesDifference) {
           activeEngine.resetAverageVideoFramesDifference();
         }
+      }
+      if (changed.indexOf("framerateLimit") !== -1) {
+        activeEngine.nextFrameTime = undefined;
       }
       if (vendorSettings.updateVisibility) vendorSettings.updateVisibility();
       if ((changed.some(function (name) { return Object.prototype.hasOwnProperty.call(visualDefaults, "setting-" + name); }) ||

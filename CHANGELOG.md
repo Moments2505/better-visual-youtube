@@ -1,5 +1,13 @@
 # Changelog / Lịch sử thay đổi
 
+## 0.9.1 — 2026-12-01
+
+### Features, Bug Fixes & Hardware-Limit Hardening / Tính năng, Sửa lỗi & Tối ưu giới hạn phần cứng
+- **Unlocked Ambient Light FPS Limit to `1–60 FPS` & fixed 8 unified-engine bugs** (`src/shared/settings.js`, `src/popup/popup.html`, `src/ambient/ambient-vendor-bridge.js`, `src/ambient/ambient-controller.js`, `src/content/tint-sampler.js`, `vendor/ambient/content-main.js`):
+  - Expanded `fpsLimit` from `1–30` to `1–60 FPS` across Watch, Shorts, Popup slider, and `High` quality tier (`60 FPS`; defaults remain `Auto / 16 FPS / energySaver: true`).
+  - Fixed `onNextLimitedFrame()` VSync-jitter half-rate drops at `60 FPS` (phase-locked tolerance `<= 2.5 ms` + clean lag re-anchoring), fixed off-screen `videoIsHidden` `setTimeout` passing FPS instead of milliseconds, guarded `tryInitAmbientlight()` against concurrent double initialization, eliminated the last `chrome.storage.local` calls in `ProjectorWebGL` (`majorPerformanceCaveatDetected`), preserved `25%` software-GPU resolution protection on non-`high` tiers, upgraded `handleWebGLCrash()` to live-downgrade to `Projector2d` after `3×` context loss, fixed `webglcontextlost`/`webglcontextrestored` listener cleanup, short-circuited `scheduleBarSizeDetection()` before `querySelector` while running, cleared stale `nextFrameTime` on live FPS/energy changes, and hardened Single Frame Bus (`EXTERNAL_TTL = 5500ms`, zero-readback priority when `BarDetection` is active, empty-canvas safety).
+- **Mở thanh FPS Limit lên `1–60 FPS` & vá 8 lỗi lõi Ambient Light hợp nhất**: Mở trần `fpsLimit` lên `60 FPS` (Watch, Shorts, Popup và mức `High`), sửa lỗi rơi một nửa khung hình ở 60 FPS do rung lệch VSync, sửa lỗi `setTimeout` sai đơn vị khi video cuộn khuất màn hình, khóa race khởi tạo trùng `tryInitAmbientlight()`, xóa nốt lệnh `chrome.storage.local` trong `ProjectorWebGL`, tự hạ cấp nóng sang `Projector2d` khi crash WebGL 3 lần (chạy tiếp `60.2 FPS`), sửa tên sự kiện `webglcontextlost`, gỡ `querySelector` 60 lần/giây trong `scheduleBarSizeDetection()`, xóa `nextFrameTime` ngay khi đổi FPS và củng cố Single Frame Bus; đã stress-test qua 16 kịch bản phần cứng (60 FPS Ultra, bóp CPU 4×/6×/10×, SwiftShader, tắt WebGL, crash WebGL 3 lần).
+
 ## 0.9.0 — 2026-12-01
 
 ### Architecture & System-Level Performance / Kiến trúc & Tối ưu cấp hệ thống

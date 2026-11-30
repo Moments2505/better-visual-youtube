@@ -48,9 +48,12 @@ time+=1600;
 const bufCol=w.YLG_TINT.ingestCanvasIfNeeded({width:64,height:36});
 assert.ok(bufCol&&w.YLG_TINT.isFedByAmbient());
 assert.equal(w.YLG_TINT.stats().externalHits,2);
-// After EXTERNAL_TTL (3500ms) with no Ambient frames, local fallback seamlessly resumes
-time+=4000;
+// After EXTERNAL_TTL (5500ms) with no Ambient frames, local fallback seamlessly resumes
+time+=5600;
 assert.equal(w.YLG_TINT.isFedByAmbient(),false);
+// Empty/0x0 canvas must not falsely suppress local fallback
+assert.equal(w.YLG_TINT.ingestCanvasIfNeeded({width:0,height:0}),null);
+assert.equal(w.YLG_TINT.isFedByAmbient(),false,"empty canvas must not set Ambient feed fresh");
 w.YLG_TINT.sample();
 assert.equal(reads,readsBeforeBus+2,"local fallback resumes once Ambient feed stops");
 w.YLG_TINT.teardown();assert.equal(timers.size,0);console.log("PASS tint skips GPU readback during drag/seeking, consumes Ambient Single Frame Bus with 0 duplicate video reads, and cleans up");

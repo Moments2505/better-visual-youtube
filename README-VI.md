@@ -8,7 +8,7 @@ Thêm một diện mạo mới cho YouTube với lớp kính trong, ánh sáng t
 
 Tiện ích miễn phí, mã nguồn mở, dành cho Microsoft Edge và Google Chrome trên máy tính.
 
-**Bản chính thức mới nhất: [0.9.0](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.9.0).** Hợp nhất Ambient Light cấp hệ thống: rút gọn `vendor/ambient/content.css` `-95.6%` (`531 → 49` rules), xóa `vendor/ambient/content.js` thừa, gỡ các mô-đun menu/FPS/theme xung đột (`vendor/ambient/` `-52.8%`, gói ZIP `-15.1%`), chuyển cầu nối Ambient sang thuần RAM 0 storage (`LayoutDuration` `-82.4%`, `TaskDuration` `-39.4%`) và bổ sung Single Frame Bus chia sẻ màu khung hình trực tiếp cho `tint-sampler.js` không đọc trùng video. [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.9.0.md)
+**Bản chính thức mới nhất: [0.9.1](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.9.1).** Mở trần thanh **FPS Limit** của Ambient Light lên **`1–60 FPS`** (Watch, Shorts và mức High) đồng thời vá 8 lỗi lõi hợp nhất (nhịp 60 FPS chống rớt nửa khung do VSync, lỗi timer video khuất màn hình, xóa nốt lệnh storage trên GPU phần mềm, tự hạ cấp nóng sang 2D khi crash WebGL 3 lần, khóa race khởi tạo trùng, gỡ `querySelector` 60 lần/giây và củng cố Single Frame Bus), đã stress-test qua 16 kịch bản giới hạn CPU/GPU. [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.9.1.md)
 
 ## Thêm chiều sâu cho giao diện
 

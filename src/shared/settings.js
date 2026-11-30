@@ -104,7 +104,7 @@
     vibrance: [0, 2],
     flickerReduction: [0, 100],
     videoShadow: [0, 100],
-    fpsLimit: [1, 30]
+    fpsLimit: [1, 60]
   };
   var OPTICS_RANGES = {
     aberrationPx: [0, 6],
@@ -676,7 +676,7 @@
     }),
     high: Object.freeze({
       quality: "high",
-      fpsLimit: 30,
+      fpsLimit: 60,
       blur: 90,
       spread: 190,
       saturation: 1.25,

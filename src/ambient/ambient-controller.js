@@ -812,7 +812,7 @@
     var v = sg.video;
     if (v.readyState < 2 || v.ended) return false;
     var amb = (currentSettings && currentSettings.ambientLight) || {};
-    var fps = envClamp(Number(amb.fpsLimit), 1, 30, 16);
+    var fps = envClamp(Number(amb.fpsLimit), 1, 60, 16);
     var minMs = Math.round(1000 / fps);
     var now = Date.now();
     if (now - sg.lastDraw < minMs) return false;

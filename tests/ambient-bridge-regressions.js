@@ -119,7 +119,7 @@ test("essential mapping uses supported vendor units, clamping, master preference
     assert.equal(b.toPatch(settings({ quality }))["setting-resolution"], resolution);
   const bounded = b.toPatch(settings({ blur: 999, brightness: -4, saturation: 999, fpsLimit: 100, spread: "999" }));
   assert.equal(bounded["setting-blur2"], 100); assert.equal(bounded["setting-brightness"], 0);
-  assert.equal(bounded["setting-saturation"], 200); assert.equal(bounded["setting-framerateLimit"], 30);
+  assert.equal(bounded["setting-saturation"], 200); assert.equal(bounded["setting-framerateLimit"], 60);
   assert.equal(bounded["setting-spread"], 200);
   assert.equal(b.toPatch(settings({}, false))["setting-enabled"], false);
   assert.equal(b.toPatch(settings({ enabled: false }))["setting-enabled"], false);
@@ -355,6 +355,31 @@ test("unified ambient core strips Sentry SDK, menu/Stats/Theming bloat, document
   assert.match(main, /window\.YLG_AMBIENT_VENDOR\.getInitialPatch/, "Settings must hydrate directly from in-memory bridge");
   assert.match(main, /window\.YLG_TINT\.ingestFrameColor/, "BarDetection must forward worker frameColor to YLG_TINT");
   assert.match(main, /window\.YLG_TINT\.ingestCanvasIfNeeded/, "drawAmbientlight must feed downscaled buffer to YLG_TINT when due");
+  assert.doesNotMatch(main, /storage\.(?:get|set)\s*\(\s*['"]majorPerformanceCaveatDetected['"]/, "ProjectorWebGL must not touch chrome.storage.local on slow GPUs");
+  assert.doesNotMatch(main, /this\.elem\.removeEventListener\(\s*['"]contextlost['"]/, "ProjectorWebGL must remove webglcontextlost on WebGL canvas, not contextlost");
+  assert.match(main, /this\.elem\.removeEventListener\(\s*['"]webglcontextlost['"]/, "ProjectorWebGL must clean up webglcontextlost listener");
+  assert.match(main, /jitterTolerance/, "onNextLimitedFrame must include VSync jitter tolerance for 60 FPS");
+  assert.match(main, /this\.barDetection\.running \|\| document\.hidden/, "scheduleBarSizeDetection must short-circuit before querySelector");
+  assert.match(main, /Math\.max\(16,\s*Math\.round\(1000 \/ targetFps\)\)/, "offscreen hidden-video timer must convert FPS to ms");
+  assert.match(main, /let initAmbientlightPromise = null;/, "tryInitAmbientlight must guard concurrent double initialization");
+  assert.match(main, /al\.projector instanceof ProjectorWebGL/, "handleWebGLCrash must downgrade to Projector2d on fatal WebGL crash");
+});
+
+test("live fpsLimit/energySaver updates clear nextFrameTime and majorPerformanceCaveat caps auto resolution to 25%", async () => {
+  const h = harness({ throwOnStorage: true });
+  const r = renderer();
+  r.engine.projector = { majorPerformanceCaveat: true };
+  r.engine.nextFrameTime = 999999;
+  await h.bridge.push(settings({ quality: "auto", fpsLimit: 16, energySaver: true }));
+  await h.bridge.attach(r.engine);
+  assert.equal(r.engine.settings.resolution, 25, "auto quality caps resolution to 25% on slow software GPU");
+  r.engine.nextFrameTime = 999999;
+  await h.bridge.push(settings({ quality: "auto", fpsLimit: 60, energySaver: false }));
+  assert.equal(r.engine.settings.framerateLimit, 60);
+  assert.equal(r.engine.nextFrameTime, undefined, "live fpsLimit/energySaver change must clear stale nextFrameTime immediately");
+  await h.bridge.push(settings({ quality: "high", fpsLimit: 60, energySaver: false }));
+  assert.equal(r.engine.settings.resolution, 100, "explicit High quality remains honored");
+  assert.equal(h.storageOps.length, 0);
 });
 
 (async () => {

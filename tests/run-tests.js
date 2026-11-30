@@ -110,7 +110,7 @@ const ALL = ["src/shared/settings.js", "src/ambient/ambient-vendor-bridge.js",
   const m = S.normalizeSettings({ enabled: true, blur: 25 }); // v1.0 shape: no ambientLight
   check("v1.0 settings migrate with ambient defaults", m.ambientLight && m.ambientLight.quality === "auto" && m.ambientLight.blur === S.DEFAULT_SETTINGS.ambientLight.blur);
   const amb = S.normalizeSettings({ ambientLight: { quality: "ultra", intensity: 9, blur: -5, fpsLimit: 500 } }).ambientLight;
-  check("ambient nested validation", amb.quality === "auto" && amb.intensity === 1 && amb.blur === 0 && amb.fpsLimit === 30);
+  check("ambient nested validation", amb.quality === "auto" && amb.intensity === 1 && amb.blur === 0 && amb.fpsLimit === 60);
   // --- optics (v1.2) ---
   const optDef = S.normalizeSettings({}).optics;
   check("optics defaults present", optDef && optDef.enabled === true && optDef.aberration === true && optDef.magnify === true, JSON.stringify(optDef));

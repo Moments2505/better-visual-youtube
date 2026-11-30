@@ -689,7 +689,7 @@ test("exportSettingsPayload and parseImportedSettingsPayload round-trip and reje
   assert.equal(sanitized.tint, "auto");
   assert.equal(sanitized.accent, "#f59e0b");
   assert.equal(sanitized.ambientLight.spread, 180);
-  assert.equal(sanitized.ambientLight.fpsLimit, 30);
+  assert.equal(sanitized.ambientLight.fpsLimit, 60);
 
   // Malformed JSON, primitives, arrays, and invalid wrappers throw descriptive Errors
   for (const bad of [
@@ -863,7 +863,7 @@ test("clicking Eco / Balanced / High / Auto in popup updates ambient sliders and
   assert.equal(h.localData.ylgSettings.ambientLight.quality, "eco");
 
   qBtns.high.click();
-  assert.equal(h.$("ylg-amb-fps").value, "30");
+  assert.equal(h.$("ylg-amb-fps").value, "60");
   assert.equal(h.$("ylg-amb-spread").value, "190");
   assert.equal(h.$("ylg-amb-blur").value, "90");
   assert.equal(h.$("ylg-amb-energy").checked, false);
