@@ -12,19 +12,19 @@
   var STORAGE_KEY = "ylgSettings";
   var SCHEMA_VERSION = 9;
 
-  // Clean fresh-install defaults (slider 8% -> 0.08^1.4 exact round-trip).
+  // Clean fresh-install defaults (slider 18% -> 0.18^1.4 exact round-trip).
   var DEFAULT_SETTINGS = {
-    "accent": "#2dd4bf",
+    "accent": "#f59e0b",
     "ambientLight": {
       "blur": 30,
-      "brightness": 1.35,
+      "brightness": 1.5,
       "contrast": 1,
       "detectBarSize": true,
       "directionMode": "full",
       "enabled": true,
-      "energySaver": false,
-      "flickerReduction": 55,
-      "fpsLimit": 15,
+      "energySaver": true,
+      "flickerReduction": 35,
+      "fpsLimit": 16,
       "glassSync": true,
       "intensity": 1,
       "modes": {
@@ -34,46 +34,46 @@
         "shorts": true
       },
       "quality": "auto",
-      "saturation": 1,
-      "spread": 130,
-      "vibrance": 1.3,
+      "saturation": 1.1,
+      "spread": 162,
+      "vibrance": 1.05,
       "videoShadow": 55
     },
-    "blur": 8,
+    "blur": 5,
     "cardHalo": true,
     "daylightBackground": {
       "enabled": true,
       "animate": true,
       "rain": false,
-      "liveWeather": false,
-      "location": { "name": "London, United Kingdom", "latitude": 51.5074, "longitude": -0.1278 },
-      "scene": "night",
+      "liveWeather": true,
+      "location": { "name": "Hà Nội, Việt Nam", "latitude": 21.0285, "longitude": 105.8542 },
+      "scene": "auto",
       "intensity": 1
     },
     "enabled": true,
-    "floatingPlayerFrame": false,
+    "floatingPlayerFrame": true,
     "hideShortsShelf": false,
-    "highlight": 0.25,
+    "highlight": 0.72,
     "hotkeys": true,
     "hoverEffects": true,
     "immersiveCinema": true,
     "motion": true,
-    "opacity": 0.029129027248417292,
+    "opacity": 0.09065285936842186,
     "optics": {
       "aberration": true,
-      "aberrationPx": 1.3,
+      "aberrationPx": 0.7,
       "enabled": true,
       "hoverScale": 1.12,
       "lensAberration": 0.17,
-      "lensPx": 213,
+      "lensPx": 216,
       "magnify": true,
-      "magnifyScale": 31
+      "magnifyScale": 13
     },
     "radius": 18,
     "refraction": 1,
     "respectReducedTransparency": false,
     "respectReducedMotion": false,
-    "theme": "auto",
+    "theme": "dark",
     "tint": "auto",
     "zenWatch": true
   };
@@ -262,7 +262,7 @@
           enabled: typeof daylight.enabled === "boolean" ? daylight.enabled : def.enabled,
           animate: typeof daylight.animate === "boolean" ? daylight.animate : def.animate,
           rain: typeof daylight.rain === "boolean" ? daylight.rain : def.rain,
-          liveWeather: daylight.liveWeather === true,
+          liveWeather: typeof daylight.liveWeather === "boolean" ? daylight.liveWeather : def.liveWeather,
           location: normalizeSkyLocation(daylight.location, def.location),
           scene: ["auto", "morning", "day", "sunset", "night", "aurora"].indexOf(daylight.scene) !== -1 ? daylight.scene : def.scene,
           intensity: typeof daylight.intensity === "number" && isFinite(daylight.intensity) ? clamp(daylight.intensity, 0, 1) : def.intensity

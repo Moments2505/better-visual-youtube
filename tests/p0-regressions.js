@@ -187,7 +187,7 @@ test("all popup switches commit independently and preserve the other groups", ()
     h.change(id,false);
     const snapshot=h.writes.at(-1).settings;
     assert.equal(path.split('.').reduce((v,k)=>v[k],snapshot),false,id);
-    assert.equal(snapshot.enabled,true);assert.equal(snapshot.optics.lensPx,213);
+    assert.equal(snapshot.enabled,true);assert.equal(snapshot.optics.lensPx,216);
   }
 });
 
@@ -301,7 +301,7 @@ test("sky controls save independently, gate children and restore the selected sc
   assert.equal(h.$("ylg-daylight-enabled").checked, false);
   assert.equal(h.$("ylg-daylight-intensity").disabled, true);
   assert.equal(h.$("ylg-daylight-animate").disabled, true);
-  selected(h,"ylg-daylight-scene","night");
+  selected(h,"ylg-daylight-scene","auto");
   h.change("ylg-daylight-enabled",true);
   h.change("ylg-daylight-animate",false);
   assert.equal(h.$("ylg-daylight-intensity").disabled,false);
@@ -353,7 +353,7 @@ test("live weather choice survives a permission popup closing and denial can be 
 
 test("RAIN persists without weather access and survives sky/master gating and popup reopen", () => {
   const location={name:"London, UK",latitude:51.5074,longitude:-.1278};
-  const h=popup({motion:false,daylightBackground:{enabled:false,animate:false,scene:"night",intensity:.7,location}});
+  const h=popup({motion:false,daylightBackground:{enabled:false,animate:false,liveWeather:false,scene:"night",intensity:.7,location}});
   assert.equal(h.$("ylg-daylight-rain").disabled,true,"loading controls stay disabled");
   h.context.chrome.permissions={request(){throw Error("manual rain must not request weather access");}};
   h.context.chrome.runtime.sendMessage=()=>{throw Error("manual rain must not fetch weather");};
@@ -421,7 +421,7 @@ test("sky schema defaults validate without resetting other settings", () => {
   for(const [raw,expected] of [[NaN,1],[Infinity,1],[-1,0],[3,1],[.7,.7]]) {
     const settings=S.normalizeSettings({...old,daylightBackground:{enabled:true,scene:"bad",intensity:raw}});
     assert.equal(settings.daylightBackground.intensity,expected);
-    assert.equal(settings.daylightBackground.scene,"night");
+    assert.equal(settings.daylightBackground.scene,"auto");
   }
   const migratedSpace=S.normalizeSettings({schemaVersion:8,daylightBackground:{scene:"auto",liveWeather:false,location:{name:"London, United Kingdom",latitude:51.5074,longitude:-0.1278}}});
   assert.equal(migratedSpace.daylightBackground.scene,"night");

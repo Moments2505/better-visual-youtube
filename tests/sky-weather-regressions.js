@@ -38,9 +38,10 @@ test("solar remains finite at poles, leap day and date line; equatorial sunrise 
   const dawn=E.solarAt(new Date("2026-03-20T06:00Z"),{latitude:0,longitude:0});
   assert.ok(Math.abs(dawn.elevation)<3);assert.equal(dawn.scene,"morning");
 });
-test("settings migrate without network opt-in and sanitize copied locations",()=>{
+test("settings normalize liveWeather defaults cleanly and sanitize copied locations",()=>{
   const S=worker().ctx.YLG_SETTINGS;
-  assert.equal(S.normalizeSettings({}).daylightBackground.liveWeather,false);
+  assert.equal(S.normalizeSettings({}).daylightBackground.liveWeather,true);
+  assert.equal(S.normalizeSettings({daylightBackground:{liveWeather:false}}).daylightBackground.liveWeather,false);
   const invalid=S.normalizeSettings({daylightBackground:{liveWeather:true,location:{latitude:NaN,longitude:Infinity}}});
   assert.equal(invalid.daylightBackground.location.latitude,S.DEFAULT_SETTINGS.daylightBackground.location.latitude);
   const input={latitude:0,longitude:0,name:"<script>"};

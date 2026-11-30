@@ -185,7 +185,7 @@ test("watch panels clear rounded corners, bright-ambient ink covers metadata/lin
   assert.doesNotMatch(stripComments(read("src/glass/glass-lighting.css")), /data-ylg-active="1"/);
 
   const popupHtml = read("src/popup/popup.html");
-  assert.match(popupHtml, /id="ylg-sky-location">London, United Kingdom</);
+  assert.match(popupHtml, /id="ylg-sky-location">Hà Nội, Việt Nam</);
 });
 
 test("release packaging, license attribution, and bilingual docs stay clean and consistent", () => {
@@ -202,8 +202,8 @@ test("release packaging, license attribution, and bilingual docs stay clean and 
   assert.match(license, /Better visual Youtube contributors/);
   assert.doesNotMatch(license, /YouTube Liquid Glass contributors/);
 
-  assert.doesNotMatch(read("README.md"), /initially Hà Nội/);
-  assert.doesNotMatch(read("README-VI.md"), /ban đầu là Hà Nội/);
+  assert.match(read("README.md"), /Hà Nội, Việt Nam/);
+  assert.match(read("README-VI.md"), /Hà Nội, Việt Nam/);
   assert.match(read("docs/PRIVACY-VI.md"), /Trang chủ, Tìm kiếm hoặc trang kênh/);
 });
 

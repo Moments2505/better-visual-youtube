@@ -27,7 +27,7 @@ Choose a light or dark theme, tune the glass effects, and turn interface animati
 
 **Opacity** controls the headbar and reading panels together. At 0% they are clear; the upper range (about 70–100%) gradually blends the selected tint toward white, reaching solid white at 100% with dark reading text. Moving between 99% and 100% keeps the transition gentle.
 
-The optional **Time-of-day background** adds morning sunlight, a daytime sky, sunset or a moonlit star field to Home, Search and channel pages. Auto follows the sun at your chosen city, initially London, United Kingdom. You can also choose a scene manually. **Animate sky** controls sky movement separately from interface **Motion effects**; Ambient Light has its own switch too.
+The optional **Time-of-day background** adds morning sunlight, a daytime sky, sunset or a moonlit star field to Home, Search and channel pages. Auto follows the sun at your chosen city, defaulting to Hà Nội, Việt Nam. You can also choose a scene manually. **Animate sky** controls sky movement separately from interface **Motion effects**; Ambient Light has its own switch too.
 
 The procedural sky changes sunlight, twilight colour and cloud structure over time. It pauses while the tab is hidden and falls back to a CSS scene if WebGL is unavailable. Turn **Animate sky** off for a still atmosphere; the scene can still update as the sun or weather changes. The header follows the shared Opacity setting, and Home hover previews stay aligned with their thumbnails.
 

@@ -28,7 +28,7 @@ Chọn giao diện sáng hoặc tối, tinh chỉnh hiệu ứng kính và bật
 
 **Opacity** điều chỉnh độ đục của headbar và panel nội dung cùng nhau. Ở 0%, kính trong suốt; vùng cao khoảng 70–100% chuyển dần từ màu tint đã chọn sang trắng, đạt trắng đặc ở 100% với chữ nội dung tối. Bước 99–100% chuyển tiếp nhẹ, không đổi màu đột ngột.
 
-Mục **Time-of-day background** thêm nắng sớm, trời ban ngày, hoàng hôn hoặc bầu trời sao có mặt trăng cho Trang chủ, Tìm kiếm và trang kênh. Auto theo mặt trời tại thành phố đã chọn, mặc định là London, United Kingdom; bạn cũng có thể chọn cảnh thủ công. **Animate sky** điều khiển chuyển động nền riêng với **Motion effects** của giao diện; Ambient Light cũng có công tắc riêng.
+Mục **Time-of-day background** thêm nắng sớm, trời ban ngày, hoàng hôn hoặc bầu trời sao có mặt trăng cho Trang chủ, Tìm kiếm và trang kênh. Auto theo mặt trời tại thành phố đã chọn, mặc định là Hà Nội, Việt Nam; bạn cũng có thể chọn cảnh thủ công. **Animate sky** điều khiển chuyển động nền riêng với **Motion effects** của giao diện; Ambient Light cũng có công tắc riêng.
 
 Nền procedural thay đổi ánh sáng, sắc hoàng hôn và cấu trúc mây theo thời gian, dừng khi tab ẩn và dùng cảnh CSS dự phòng nếu WebGL không hoạt động. Tắt **Animate sky** để giữ cảnh đứng yên; cảnh vẫn có thể cập nhật khi mặt trời hoặc thời tiết đổi. Headbar dùng chung cài đặt Opacity với panel; preview Trang chủ khớp với thumbnail.
 

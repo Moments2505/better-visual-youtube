@@ -687,7 +687,7 @@ test("exportSettingsPayload and parseImportedSettingsPayload round-trip and reje
   }));
   assert.equal(sanitized.blur, 40);
   assert.equal(sanitized.tint, "auto");
-  assert.equal(sanitized.accent, "#2dd4bf");
+  assert.equal(sanitized.accent, "#f59e0b");
   assert.equal(sanitized.ambientLight.spread, 180);
   assert.equal(sanitized.ambientLight.fpsLimit, 30);
 
@@ -835,7 +835,7 @@ test("Vietnamese locale hydrates popup DOM labels/attributes and translates runt
   assert.equal(h.$("ylg-status").textContent, vi.statusExported.message);
 
   // Sky controls status string also translates to Vietnamese
-  assert.equal(h.$("ylg-sky-status").textContent, vi.skyWeatherOff.message);
+  assert.equal(h.$("ylg-sky-status").textContent, vi.skyCheckingAccess.message);
 });
 
 test("clicking Eco / Balanced / High / Auto in popup updates ambient sliders and clears respectReducedMotion under OS reduced motion", () => {

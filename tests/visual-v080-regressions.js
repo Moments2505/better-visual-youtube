@@ -27,12 +27,12 @@ queue("settings, defaults, popup, locales, V3 tokens, and CWS hotkeys stay align
   vm.runInContext(read("src/shared/settings.js"), ctx, { filename: "src/shared/settings.js" });
   const S = ctx.YLG_SETTINGS;
   assert.equal(S.DEFAULT_SETTINGS.cardHalo, true);
-  assert.equal(S.DEFAULT_SETTINGS.floatingPlayerFrame, false);
+  assert.equal(S.DEFAULT_SETTINGS.floatingPlayerFrame, true);
   assert.equal(S.normalizeSettings({ daylightBackground: { scene: "aurora" } }).daylightBackground.scene, "aurora");
 
   const defs = JSON.parse(read("default-settings.json"));
   assert.equal(defs.cardHalo, true);
-  assert.equal(defs.floatingPlayerFrame, false);
+  assert.equal(defs.floatingPlayerFrame, true);
 
   const de = {
     attrs: {},

@@ -339,8 +339,8 @@ test("tint custom refuses junk instead of painting an invalid triplet", () => {
   // A value normalization itself rejects becomes the default accent, and the
   // surface then follows that default (never a broken value).
   const script = applyOn({ tint: "custom", accent: "javascript:alert(1)" });
-  assert.equal(script.el.props["--ylg-accent"], "#2dd4bf");
-  assert.equal(script.el.props["--ylg-surface-tint-light"], "45, 212, 191");
+  assert.equal(script.el.props["--ylg-accent"], "#f59e0b");
+  assert.equal(script.el.props["--ylg-surface-tint-light"], "245, 158, 11");
 });
 
 test("black/white change only the surface; the stored accent is untouched", () => {
@@ -358,9 +358,9 @@ test("black/white change only the surface; the stored accent is untouched", () =
   assert.ok(!Object.hasOwn(auto.el.props, "--ylg-surface-tint-light"));
   assert.equal(auto.el.props["--ylg-accent"], accent);
   assert.equal(scrim(auto.el.props["--ylg-chrome-scrim"]).rgb, DARK_AUTO_RGB);
-  // ...and without a theme preference Auto resolves YouTube's Appearance instead
-  // of a hardcoded tone (the stub has no html[dark], i.e. light).
-  assert.equal(scrim(applyOn({ tint: "auto", accent }).el.props["--ylg-chrome-scrim"]).rgb, LIGHT_AUTO_RGB);
+  // ...and with Auto theme preference Auto tint resolves YouTube's Appearance
+  // instead of a hardcoded tone (the stub has no html[dark], i.e. light).
+  assert.equal(scrim(applyOn({ tint: "auto", accent, theme: "auto" }).el.props["--ylg-chrome-scrim"]).rgb, LIGHT_AUTO_RGB);
 });
 
 /* =====================================================================

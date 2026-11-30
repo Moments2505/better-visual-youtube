@@ -59,13 +59,13 @@ test("settings schema keeps v9 and normalizes all #1-#9 fields safely", () => {
 
   assert.equal(S.SCHEMA_VERSION, 9);
   const def = S.normalizeSettings({});
-  assert.equal(def.ambientLight.flickerReduction, 55);
+  assert.equal(def.ambientLight.flickerReduction, 35);
   assert.equal(def.ambientLight.detectBarSize, true);
   assert.equal(def.ambientLight.glassSync, true);
   assert.equal(def.ambientLight.directionMode, "full");
   assert.equal(def.ambientLight.videoShadow, 55);
-  assert.equal(def.ambientLight.energySaver, false);
-  assert.equal(def.ambientLight.vibrance, 1.3);
+  assert.equal(def.ambientLight.energySaver, true);
+  assert.equal(def.ambientLight.vibrance, 1.05);
   assert.equal(def.ambientLight.contrast, 1);
   assert.equal(def.immersiveCinema, true);
   assert.equal(def.hotkeys, true);
