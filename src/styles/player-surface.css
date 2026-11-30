@@ -50,6 +50,8 @@ html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-time-display::before {
 }
 /* Chapter pills vary dynamically in width: never punch a 32px circular lens or
    YouTube's inset::after wash across text; light the whole capsule cleanly. */
+html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area::before,
+html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area::after,
 html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-chapter-title::before,
 html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-chapter-title::after {
   content: none !important;

@@ -1,5 +1,13 @@
 /* During direct seeking, keep fills/rims but release live-video backdrop
    sampling across the control strip. Never change native seek geometry. */
+@keyframes ylg-vol-pill-open {
+  from { transform: scaleX(var(--ylg-vol-s0, 0.36)); }
+  to { transform: scaleX(1); }
+}
+@keyframes ylg-vol-pill-close {
+  from { transform: scaleX(var(--ylg-vol-s0, 1)); }
+  to { transform: scaleX(var(--ylg-vol-s1, 0.36)); }
+}
 @layer ylg-states {
   html[data-ylg-enabled="true"][data-ylg-scrubbing="1"] .html5-video-player .ytp-chrome-bottom,
   html[data-ylg-enabled="true"][data-ylg-scrubbing="1"] .html5-video-player .ytp-chrome-bottom :not(.ytp-scrubber-button),
@@ -52,7 +60,7 @@ html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-lowfx="true"])
 html[data-ylg-enabled="true"][data-ylg-motion="on"][data-ylg-lens-hover="1"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-volume-icon):not(.ytp-chapter-title)::before {
   will-change: transform;
 }
-html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-play-button) svg {
+html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-play-button):not(.ytp-volume-icon) svg {
   will-change: translate;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .html5-video-player .ytp-chrome-bottom {
@@ -84,8 +92,13 @@ html[data-ylg-enabled="true"][data-ylg-motion="off"] .html5-video-player .ytp-ch
   @media (prefers-reduced-motion: reduce) {
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom,
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-volume-icon):not(.ytp-chapter-title)::before,
-    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-play-button) svg {
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-play-button):not(.ytp-volume-icon) svg,
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion] .ytp-chrome-bottom .ytp-volume-area::before {
       will-change: auto !important;
+      animation: none !important;
+    }
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion] .ytp-chrome-bottom .ytp-volume-area::before {
+      display: none !important;
     }
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion] .html5-video-player .ytp-chrome-bottom {
       translate: none !important;
@@ -149,11 +162,104 @@ html[data-ylg-enabled="true"][data-ylg-motion="off"] .html5-video-player .ytp-ch
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  /* The open volume capsule already has a transparent fill/rim. Avoid a live
-     video backdrop pass during its width animation and pointer interaction. */
-  html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area:is(:hover, :focus-within, :has(.ytp-volume-panel[data-ylg-dragging="1"])) {
+  /* Contain volume slider width reflows inside the fixed-height control bar so
+     expanding/collapsing .ytp-volume-panel never invalidates #movie_player layout. */
+  html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-chrome-controls {
+    contain: layout style !important;
+  }
+  /* Pure-GPU compositor lockstep for volume hover/unhover: drop main-thread
+     background-color paint transitions on the volume capsule and animate a
+     pre-promoted ::before capsule proxy with scaleX() in lockstep with slider
+     and sibling translateX() animations (zero clip-path/layout paint ticks). */
+  html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-area {
+    transition: none !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-icon {
+    transition: scale var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-area > * {
+    position: relative !important;
+    z-index: 1 !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-slider {
+    transform-origin: left center !important;
+  }
+  html[dir="rtl"][data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-slider {
+    transform-origin: right center !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-fill="none"]) .ytp-chrome-bottom .ytp-volume-area::before {
+    content: "" !important;
+    display: block !important;
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 999px !important;
+    pointer-events: none !important;
+    transform-origin: left center !important;
+    background-color: rgba(var(--ylg-surface-tint-light), min(0.9, calc(var(--ylg-opacity) * 0.75 + 0.05))) !important;
+    background-image: linear-gradient(155deg, rgba(255, 255, 255, calc(var(--ylg-highlight) * 0.12)), transparent 42%) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight) * 0.8)),
+      inset 0 -1px 0 rgba(15, 23, 42, calc(var(--ylg-highlight) * 0.25)),
+      inset 0 0 0 1px color-mix(in srgb, var(--ylg-rim-light) calc(var(--ylg-highlight) * 100%), transparent),
+      0 2px 5px rgba(0, 0, 0, 0.18) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    z-index: 0 !important;
+  }
+  html[dir="rtl"][data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-fill="none"]) .ytp-chrome-bottom .ytp-volume-area::before {
+    transform-origin: right center !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-fill="none"]):not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-volume-area::before {
+    will-change: transform !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-optics-aberration="1"][data-ylg-motion="on"]:not([data-ylg-fill="none"]):not([data-ylg-lowfx="true"]) .ytp-chrome-bottom .ytp-volume-area::before {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight) * 0.8)),
+      inset 0 -1px 0 rgba(15, 23, 42, calc(var(--ylg-highlight) * 0.25)),
+      inset 1.5px 1px 2px rgba(255, 118, 168, calc(var(--ylg-lens-ab, 0) * 0.44)),
+      inset -1.5px -1px 2px rgba(96, 212, 255, calc(var(--ylg-lens-ab, 0) * 0.44)),
+      inset 0 0 0 1px color-mix(in srgb, var(--ylg-rim-light) calc(var(--ylg-highlight) * 100%), transparent),
+      0 2px 5px rgba(0, 0, 0, 0.18) !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-opacity-pale="true"][data-ylg-motion="on"]:not([data-ylg-fill="none"]) .ytp-chrome-bottom .ytp-volume-area::before {
+    background-color: color-mix(in srgb, var(--ylg-search-scrim) 84%, rgba(255, 255, 255, 0.88)) !important;
+    background-image: none !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.14) !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-area[data-ylg-vol-phase] {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-fill="none"]) .ytp-chrome-bottom .ytp-volume-area[data-ylg-vol-phase="open"]::before {
+    opacity: 1 !important;
+    visibility: visible !important;
+    animation: ylg-vol-pill-open var(--ylg-vol-dur, 260ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) both !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-fill="none"]) .ytp-chrome-bottom .ytp-volume-area[data-ylg-vol-phase="close"]::before {
+    opacity: 1 !important;
+    visibility: visible !important;
+    animation: ylg-vol-pill-close var(--ylg-vol-dur, 240ms) var(--ylg-spring-exit, cubic-bezier(0.22, 1, 0.36, 1)) both !important;
+  }
+  /* Keep the volume capsule free of SVG/live-video backdrop passes throughout
+     hover, focus, drag, AND the closing transition (no mid-collapse pop). */
+  html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area:is(:hover, :focus-within, [data-ylg-volume-dragging="1"]),
+  html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-left-controls[data-ylg-volume-anim="1"] .ytp-volume-area {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  /* While sibling capsules slide 71px horizontally during volume open/close,
+     temporarily drop the heavy SVG feDisplacementMap lens on .ytp-time-display
+     while keeping its frosted CSS blur seamless over the playing video. */
+  html[data-ylg-enabled="true"]:not([data-ylg-fill="none"]):not([data-ylg-lowfx="true"]) .ytp-chrome-bottom .ytp-left-controls[data-ylg-volume-anim="1"] .ytp-time-display {
+    -webkit-backdrop-filter: blur(var(--ylg-blur-s)) saturate(1.1) !important;
+    backdrop-filter: blur(var(--ylg-blur-s)) saturate(1.1) !important;
   }
   html[data-ylg-enabled="true"][data-ylg-lowfx="true"] .ytp-chrome-bottom .ytp-volume-area {
     -webkit-backdrop-filter: none !important;
@@ -232,6 +338,9 @@ html[data-ylg-enabled="true"][data-ylg-motion="off"] .html5-video-player .ytp-ch
     html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area {
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
+    }
+    html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area::before {
+      display: none !important;
     }
   }
   @media (prefers-reduced-transparency: reduce) and (forced-colors: none) {

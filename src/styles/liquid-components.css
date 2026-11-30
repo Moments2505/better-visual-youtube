@@ -129,6 +129,8 @@ html[data-ylg-enabled="true"] .ytp-play-progress { background: #ff2337 !importan
   html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area:is(:hover, :focus-within) {
     background-color: rgba(var(--ylg-surface-tint-light), min(0.9, calc(var(--ylg-opacity) * 0.75 + 0.05))) !important;
   }
+  html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area::before,
+  html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-volume-area::after,
   html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-chapter-title::before,
   html[data-ylg-enabled="true"] .ytp-chrome-bottom .ytp-chapter-title::after {
     content: none !important;

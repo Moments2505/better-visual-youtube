@@ -40,11 +40,16 @@ html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-butt
   scale: 0.96;
   transition: scale var(--ylg-spring-press-dur, 90ms) var(--ylg-spring-press, cubic-bezier(0.2, 0, 0, 1)), background-color 90ms ease-out !important;
 }
-html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button:not(.ytp-play-button) svg {
+/* Disable per-frame main-thread width/margin reflow on .ytp-volume-panel;
+   micro-interactions.js drives smooth GPU FLIP (clip-path + translateX) instead. */
+html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-panel {
+  transition: none !important;
+}
+html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button:not(.ytp-play-button):not(.ytp-volume-icon) svg {
   translate: 0 0;
   transition: translate var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) !important;
 }
-html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button:not(.ytp-play-button):is(:hover, :focus-visible) svg {
+html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button:not(.ytp-play-button):not(.ytp-volume-icon):is(:hover, :focus-visible) svg {
   translate: 0 -2px;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] :is(yt-chip-cloud-chip-renderer, ytd-chip-renderer).ylg-glass[data-ylg-level="chip"] {
@@ -81,7 +86,7 @@ html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-tooltip:not([aria-hidde
     transition: none !important;
     scale: 1 !important;
   }
-  html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] :is(.ytp-button, .ytp-button svg, .ytp-volume-slider-handle, .ytp-settings-menu, .ytp-tooltip, .ylg-glass[data-ylg-level="floating"]),
+  html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] :is(.ytp-button, .ytp-button svg, .ytp-volume-panel, .ytp-volume-slider-handle, .ytp-settings-menu, .ytp-tooltip, .ylg-glass[data-ylg-level="floating"]),
   html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-scrubber-button::after {
     animation: none !important;
     transition: none !important;

@@ -114,7 +114,17 @@ assert.doesNotMatch(motionCss, /box-shadow\s+var\(--ylg-dur/, "glass-motion.css 
 assert.doesNotMatch(opticsCss, /box-shadow\s+\d+ms/, "glass-optics.css must avoid animating box-shadow");
 assert.doesNotMatch(microCss, /transition:[^;]*box-shadow/, "micro-interactions.css must not animate search box-shadow");
 assert.match(microCss, /\.ytp-chrome-bottom\s+\.ytp-button:active:not\(:disabled\)\s*\{[^}]*scale:\s*0\.96;[^}]*--ylg-spring-press-dur/, "player buttons must use fast asymmetric press");
-assert.match(microCss, /\.ytp-chrome-bottom\s+\.ytp-button:not\(\.ytp-play-button\)\s+svg\s*\{[^}]*transition:\s*translate\s+var\(--ylg-spring-snappy-dur/, "player icon hover must use interruptible spring translate transition");
+assert.match(microCss, /\.ytp-chrome-bottom\s+\.ytp-button:not\(\.ytp-play-button\):not\(\.ytp-volume-icon\)\s+svg\s*\{[^}]*transition:\s*translate\s+var\(--ylg-spring-snappy-dur/, "player icon hover must use interruptible spring translate transition while excluding volume icon");
+assert.match(microCss, /\.ytp-chrome-bottom\s+\.ytp-volume-panel\s*\{\s*transition:\s*none\s*!important;\s*\}/, "volume panel must disable main-thread width/margin CSS transition in favor of GPU FLIP");
+assert.match(liquidCss, /\.ytp-chrome-bottom\s+\.ytp-volume-area::before,[\s\S]*?\.ytp-chrome-bottom\s+\.ytp-volume-area::after,[\s\S]*?\{[^}]*content:\s*none\s*!important;[^}]*display:\s*none\s*!important/, "liquid-components.css must suppress native .ytp-volume-area::after pill");
+assert.match(perfCss, /\.ytp-chrome-bottom\s+\.ytp-chrome-controls\s*\{\s*contain:\s*layout\s+style\s*!important;\s*\}/, "interaction-performance.css must contain control-bar layout reflows");
+assert.doesNotMatch(perfCss, /:has\(\.ytp-volume-panel\[data-ylg-dragging="1"\]\)/, "interaction-performance.css must use [data-ylg-volume-dragging=\"1\"] instead of :has()");
+assert.match(perfCss, /\.ytp-left-controls\[data-ylg-volume-anim="1"\]\s+\.ytp-volume-area\s*\{[^}]*backdrop-filter:\s*none\s*!important/, "volume animation state must suppress backdrop-filter through both open and close");
+assert.match(perfCss, /\.ytp-left-controls\[data-ylg-volume-anim="1"\]\s+\.ytp-time-display\s*\{[^}]*backdrop-filter:\s*blur\(var\(--ylg-blur-s\)\)\s*saturate\(1\.1\)\s*!important/, "time display must step down from SVG lens to lightweight CSS blur during volume slide");
+assert.match(perfCss, /@keyframes\s+ylg-vol-pill-open\s*\{[\s\S]{0,160}scaleX\(var\(--ylg-vol-s0/, "interaction-performance.css must define GPU scaleX volume pill open keyframes");
+assert.match(perfCss, /@keyframes\s+ylg-vol-pill-close\s*\{[\s\S]{0,160}scaleX\(var\(--ylg-vol-s1/, "interaction-performance.css must define GPU scaleX volume pill close keyframes");
+assert.match(perfCss, /\.ytp-chrome-bottom\s+\.ytp-volume-area\[data-ylg-vol-phase="open"\]::before\s*\{[^}]*animation:\s*ylg-vol-pill-open/, "volume capsule ::before proxy must run compositor-only open keyframes");
+assert.match(perfCss, /\.ytp-chrome-bottom\s+\.ytp-volume-area\s*\{\s*transition:\s*none\s*!important;\s*\}/, "volume capsule must drop main-thread background-color paint transitions");
 assert.match(microCss, /:is\(#masthead-container #voice-search-button yt-button-shape button,[\s\S]*?\):active:not\(:disabled\)\s*\{[^}]*scale:\s*0\.96;[^}]*--ylg-spring-press-dur/, "main web controls must share asymmetric press/release physics with player");
 assert.doesNotMatch(ytCss, /ytProgressBarLineProgressBarLine[\s\S]{0,160}transition:[^;]*\bheight\b/, "Shorts progress bar must animate compositor-only scaleY instead of height");
 assert.match(hoverCss, /ytd-watch-metadata\.ylg-glass\[data-ylg-level="panel"\]:not\(\[data-ylg-desc-expanded="1"\]\)\s*\{\s*will-change:\s*transform;/, "Watch metadata must release will-change when expanded without churning comments/sidebar layers");
@@ -125,4 +135,4 @@ assert.match(ambCss, /\[data-ylg-shorts-glow="1"\]\s+ytd-page-manager/, "ambient
 assert.doesNotMatch(expCss, /ytd-app\[is-watch-page\]:has\(/, "experience-features.css must not attach root :has(:hover) invalidation onto ytd-app");
 assert.doesNotMatch(popupCss, /transition:[^;]*box-shadow/, "popup.css must avoid animating box-shadow");
 
-console.log('Chrome surface regressions: 87/87 assertions passed (source contracts only; browser rendering requires separate verification).');
+console.log('Chrome surface regressions: 97/97 assertions passed (source contracts only; browser rendering requires separate verification).');

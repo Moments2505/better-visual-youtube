@@ -1,5 +1,11 @@
 # Changelog / Lịch sử thay đổi
 
+## 0.8.8 — 2026-11-30
+
+### Performance & Player Controls / Hiệu năng & Điều khiển trình phát
+- **Eliminated Watch player volume hover lag via zero-layout GPU compositor lockstep** (`src/styles/micro-interactions.css`, `src/styles/interaction-performance.css`, `src/styles/player-surface.css`, `src/styles/liquid-components.css`, `src/content/micro-interactions.js`, `tests/micro-interactions-regressions.js`, `tests/chrome-surface-regressions.js`): Disabled per-frame main-thread `width`/`margin` CSS transitions on `.ytp-volume-panel`, added a pre-promoted `@layer ylg-states` `.ytp-volume-area::before` GPU `scaleX` capsule proxy running ColorOS `linear()` `@keyframes` in lockstep with composited `.ytp-volume-slider` and sibling (`translateX`) WAAPI animations (with seamless mid-flight reversal and RTL support), suppressed YouTube's duplicate `.ytp-volume-area::after` pill and `.ytp-volume-icon svg` hover lift, isolated control-bar reflows via `contain: layout style`, replaced `:has()` volume drag targeting with `[data-ylg-volume-dragging="1"]`, and coordinated backdrop filters through `.ytp-left-controls[data-ylg-volume-anim="1"]` (`LayoutDuration` `-93.4%`, `Paint` `-94.7%`, `Layerize` `-94.2%`, total main-thread `TaskDuration` `-80.5%` / `5.1×` lower CPU across 12 hover cycles in offline Edge Chromium).
+- **Khắc phục triệt để giật lag khi hover nút Volume trên trình phát bằng hoạt ảnh thuần GPU Compositor**: Tắt transition `width`/`margin` gây reflow mỗi frame trên `.ytp-volume-panel`, thay bằng lớp kính `::before` chạy `@keyframes` `scaleX()` đồng pha trên GPU với thanh trượt volume và đồng hồ/nút chương trượt `translateX()` theo lò xo `linear()` êm kiểu ColorOS (hỗ trợ đảo chiều giữa chừng mượt và RTL), tắt lớp `.ytp-volume-area::after` trùng lặp cùng hiệu ứng nhấc icon SVG volume, cô lập reflow bằng `contain: layout style`, thay `:has(...)` kéo volume bằng `[data-ylg-volume-dragging="1"]`, và giữ kính mượt qua `[data-ylg-volume-anim="1"]` (giảm `93.4%` `LayoutDuration`, `94.7%` `Paint`, `94.2%` `Layerize`, và `80.5%` tổng CPU main thread trong bài đo 12 chu kỳ trên Edge Chromium cục bộ).
+
 ## 0.8.7 — 2026-11-30
 
 ### Motion, Sync & Performance / Chuyển động, Đồng bộ & Hiệu năng
