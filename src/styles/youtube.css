@@ -819,8 +819,14 @@ html[data-ylg-enabled="true"] ytd-watch-metadata.ylg-glass ytd-text-inline-expan
   box-shadow: none;
 }
 html[data-ylg-enabled="true"] ytd-watch-metadata.ylg-glass #description .fill,
-html[data-ylg-enabled="true"] ytd-watch-metadata.ylg-glass yt-interaction .fill {
-  background-color: transparent;
+html[data-ylg-enabled="true"] ytd-watch-metadata.ylg-glass yt-interaction .fill,
+html[data-ylg-enabled="true"] ytd-watch-metadata.ylg-glass #description yt-interaction .stroke {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+html[data-ylg-enabled="true"] ytd-watch-metadata.ylg-glass #description > yt-interaction {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 /* the chip row is a sibling of #description; keep it clear of the text block */
 html[data-ylg-enabled="true"] ytd-watch-metadata.ylg-glass #top-row,

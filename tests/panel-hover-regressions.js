@@ -80,6 +80,37 @@ test("scaled bottom overhang continuity holds in gap without flicker while neigh
   w.move(w.metadata,500,385);w.flush();assert.deepEqual(w.active(),[w.metadata]);
   w.move(w.metadata,500,391);w.flush();assert.deepEqual(w.active(),[w.comments]);
 });
+test("bottom-right scaled overhang caches visual rect (zero steady reads) and smoothly reclaims a leaving edge",()=>{
+  const w=world();
+  w.move(w.metadata,500,200);w.flush();assert.deepEqual(w.active(),[w.metadata]);
+  // Move into scaled right/bottom overhang (unscaled metadata ends at x=600, y=380; secondary starts at x=612, comments at y=390)
+  w.move(w.metadata,605,375);w.flush();assert.deepEqual(w.active(),[w.metadata]);
+  const readsAfterCache=w.stats().reads;
+  for(let i=0;i<40;i++){
+    w.move(w.metadata,604+(i%5),372+(i%12));
+    assert.equal(w.frames.size,0,"cached overhang must skip rAF scheduling");
+  }
+  assert.equal(w.stats().reads,readsAfterCache,"steady motion in bottom-right overhang must do 0 getBoundingClientRect reads");
+  // Neighbor entry from cached overhang still hands off immediately
+  w.move(w.metadata,616,375);w.flush();assert.deepEqual(w.active(),[w.secondary]);
+  w.move(w.metadata,500,200);w.flush();assert.deepEqual(w.active(),[w.metadata]);
+  w.move(w.metadata,605,375);w.flush();
+  w.move(w.metadata,500,391);w.flush();assert.deepEqual(w.active(),[w.comments]);
+  // Re-entering a visibly shrinking (leaving) right overhang reclaims cleanly without bounce
+  w.move(w.metadata,500,200);w.flush();assert.deepEqual(w.active(),[w.metadata]);
+  w.move({closest:()=>null},608,100);w.flush();
+  assert.equal(w.active().length,0);
+  assert.equal(w.metadata.hasAttribute("data-ylg-panel-leaving"),true);
+  w.metadata.scale=1.024; // mid-shrink visual overhang reaches x=614.4
+  w.move(w.metadata,605,375);w.flush();
+  assert.deepEqual(w.active(),[w.metadata],"re-entering visible shrinking right edge must reclaim metadata");
+  assert.equal(w.metadata.hasAttribute("data-ylg-panel-leaving"),false);
+  // Shrinking overhang overlapping secondary must still yield to secondary
+  w.move({closest:()=>null},608,100);w.flush();
+  assert.equal(w.metadata.hasAttribute("data-ylg-panel-leaving"),true);
+  w.move(w.metadata,613,375);w.flush();
+  assert.deepEqual(w.active(),[w.secondary]);
+});
 test("clicking to expand description invalidates geometry cache and releases lift",()=>{
   const w=world();
   w.move(w.metadata,500,200);w.flush();assert.deepEqual(w.active(),[w.metadata]);

@@ -7037,8 +7037,11 @@ Ambient rendering budget: ${ambientlightBudgetRange[0]}ms to ${ambientlightBudge
           clearTimeout(this.handlePageVisibilityTimeout);
           this.handlePageVisibilityTimeout = undefined;
         }
-        if (!this.settings.enabled || !this.isOnVideoPage) return;
         const isPageHidden = document.visibilityState === 'hidden';
+        if (!this.settings.enabled || !this.isOnVideoPage) {
+          this.isPageHidden = isPageHidden;
+          return;
+        }
         if (this.isPageHidden === isPageHidden) return;
         this.isPageHidden = isPageHidden;
         if (isPageHidden) {
@@ -7393,6 +7396,14 @@ Ambient rendering budget: ${ambientlightBudgetRange[0]}ms to ${ambientlightBudge
       };
       this.start = async (initial = false) => {
         if (!this.isOnVideoPage || !this.settings.enabled || this.pendingStart) return;
+        if (this.handlePageVisibilityTimeout) {
+          clearTimeout(this.handlePageVisibilityTimeout);
+          this.handlePageVisibilityTimeout = undefined;
+        }
+        this.isPageHidden = document.visibilityState === 'hidden';
+        if (!this.isPageHidden) {
+          this.isAmbientlightHiddenOnWatchPage = false;
+        }
         await this.updateHdr();
         this.showedCompareWarning = false;
         this.showedDetectBarSizeWarning = false;
@@ -7411,6 +7422,10 @@ Ambient rendering budget: ${ambientlightBudgetRange[0]}ms to ${ambientlightBudge
           }
         }
         this.pendingStart = undefined;
+        this.isPageHidden = document.visibilityState === 'hidden';
+        if (!this.isPageHidden) {
+          this.isAmbientlightHiddenOnWatchPage = false;
+        }
         if (this.shouldShow()) await this.show();
         if (!this.settings.enabled || !this.isOnVideoPage) return;
         this.calculateAverageVideoFramesDifference();
@@ -7955,6 +7970,7 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
         });
       }
       const playerContainersObserver = new MutationObserver(wrapErrorHandler(async function playerContainerMutation() {
+        await this.updateView();
         this.sizesChanged = true;
         await this.updateSizes();
         await this.optionalFrame();

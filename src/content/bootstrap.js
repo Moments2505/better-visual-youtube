@@ -157,7 +157,8 @@
     // Only YouTube's Appearance flag: do not observe extension attributes or subtree.
     themeObserver.observe(de, { attributes: true, attributeFilter: ["dark"] });
   }
-  function applySettings(settings) {
+  function applySettings(settings, opts) {
+    var fromBackground = Boolean(opts && opts.fromBackground);
     var s = S.normalizeSettings(settings);
     lastApplied = s;
     S.applySettingsToDocument(doc, s); // sets data-ylg-enabled + data-ylg-ambient + vars
@@ -192,16 +193,24 @@
 
     // Ambient engine ownership: mirror our toggles into the bundled upstream
     // engine's option keys and publish which engine paints this page.
+    // On foreground tab resume, wake the attached engine directly via
+    // setBackgroundSuspended(false) without redundant chrome.storage writes
+    // (survives invalidated extension context on open tabs after reload too).
     try {
       var VB = root.YLG_AMBIENT_VENDOR;
-      if (VB && VB.setBackgroundSuspended) {
-        var resSusp = VB.setBackgroundSuspended(false, { silent: true });
-        if (resSusp && typeof resSusp.catch === "function") resSusp.catch(function () {});
-      }
-      if (VB && VB.reconcile) {
-        // Bridge serializes latest snapshots and migrates before vendor startup.
-        // Call synchronously so disable takes ownership before native init.
-        VB.reconcile(s).catch(function () {});
+      if (fromBackground && VB && VB.setBackgroundSuspended) {
+        var resWake = VB.setBackgroundSuspended(false, { settings: s });
+        if (resWake && typeof resWake.catch === "function") resWake.catch(function () {});
+      } else {
+        if (VB && VB.setBackgroundSuspended) {
+          var resSusp = VB.setBackgroundSuspended(false, { silent: true });
+          if (resSusp && typeof resSusp.catch === "function") resSusp.catch(function () {});
+        }
+        if (VB && VB.reconcile) {
+          // Bridge serializes latest snapshots and migrates before vendor startup.
+          // Call synchronously so disable takes ownership before native init.
+          VB.reconcile(s).catch(function () {});
+        }
       }
     } catch (eVB) {}
 
@@ -300,7 +309,7 @@
     } else if (bgSuspended) {
       bgSuspended = false;
       if (de && de.removeAttribute) de.removeAttribute("data-ylg-bg-suspended");
-      applySettings(lastApplied);
+      applySettings(lastApplied, { fromBackground: true });
     }
   }
 

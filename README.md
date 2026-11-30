@@ -8,7 +8,7 @@ A fresh look for YouTube, with transparent glass surfaces, colour that follows y
 
 Free and open source, made for desktop Microsoft Edge and Google Chrome.
 
-**Latest release: [0.8.8](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.8.8).** Eliminates Watch player volume hover stutter by replacing per-frame `.ytp-volume-panel` Flexbox width reflows with pure-GPU compositor lockstep (`::before` `scaleX()` + slider/sibling `translateX()` on ColorOS `linear()` springs), cutting `LayoutDuration` by `-93.4%`, `Paint` by `-94.7%`, and total main-thread CPU by `-80.5%`. [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.8.8.md)
+**Latest release: [0.8.9](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.8.9).** Restores reliable Ambient Light resume across background tab switches, extension reloads, and Normal ↔ Theater mode transitions, and eliminates hover stutter along the bottom-right edge of the Watch video info panel (`getBoundingClientRect` `40 → 1`, `querySelector` `40 → 0`, zero steady-state layout/style recalcs, smooth shrinking-edge reclaim). [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.8.9.md)
 
 ## A little more depth
 

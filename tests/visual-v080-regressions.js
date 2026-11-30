@@ -311,6 +311,8 @@ queue("ambient-vendor-bridge suspends cleanly in background tabs with 0 storage 
     },
     cancelScheduledRequestVideoFrame() { calls.push("cancelRvfc"); },
     updateKeywordsToPreventTheaterScaling() {},
+    async updateView() { calls.push("updateView"); },
+    async updateSizes() { calls.push("updateSizes"); },
     async start() { calls.push("start"); this.isHidden = false; },
     async hide() { calls.push("hide"); this.isHidden = true; },
     async optionalFrame() {}
@@ -335,15 +337,30 @@ queue("ambient-vendor-bridge suspends cleanly in background tabs with 0 storage 
   assert.ok(calls.includes("hide"));
   assert.equal(storageWrites.length, writesBeforeSuspend, "background suspend must NEVER write shared chrome.storage");
 
-  // Resume foreground
+  // Resume foreground even if extension storage context was invalidated on an open tab
+  const origStorage = ctx.chrome.storage.local;
+  ctx.chrome.storage.local = {
+    get() { throw new Error("Extension context invalidated"); },
+    set() { throw new Error("Extension context invalidated"); },
+    remove() { throw new Error("Extension context invalidated"); }
+  };
   doc.hidden = false;
   doc.visibilityState = "visible";
-  const resRes = await VB.setBackgroundSuspended(false);
+  const resRes = await VB.setBackgroundSuspended(false, { settings: { enabled: true, ambientLight: { enabled: true, quality: "balanced", modes: { normal: true, theater: true } } } });
+  ctx.chrome.storage.local = origStorage;
   assert.equal(resRes, true);
   assert.equal(VB.stats().backgroundSuspended, false);
   assert.equal(VB.stats().state, "upstream");
   assert.equal(engine.isHidden, false);
   assert.equal(storageWrites.length, writesBeforeSuspend, "resume from background must use live queue without extra storage writes");
+
+  // syncGeometry must refresh view -> sizes and restart if engine became hidden
+  calls.length = 0;
+  engine.isHidden = true;
+  assert.equal(VB.syncGeometry(), true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(calls, ["updateView", "updateSizes", "start"]);
+  assert.equal(engine.isHidden, false);
 });
 
 queue("bootstrap tears down ALL visual engines when hidden (including cold background load) and restores on visibility", async () => {
@@ -404,7 +421,7 @@ queue("bootstrap tears down ALL visual engines when hidden (including cold backg
       YLG_ADAPTER: { init: () => ops.push("adapter:on"), applyAll: () => {}, teardown: () => ops.push("adapter:off") },
       YLG_NAV: { init: () => ops.push("nav:on"), teardown: () => ops.push("nav:off") },
       YLG_AMBIENT_VENDOR: {
-        setBackgroundSuspended(v) { ops.push("vbSusp:" + v); return Promise.resolve(); },
+        setBackgroundSuspended(v, opts) { ops.push("vbSusp:" + v + (opts && opts.settings ? ":settings" : "")); return Promise.resolve(); },
         reconcile() { ops.push("vb:reconcile"); return Promise.resolve(); }
       }
     });
@@ -440,9 +457,10 @@ queue("bootstrap tears down ALL visual engines when hidden (including cold backg
   a.doc.visibilityState = "visible";
   a.doc.emit("visibilitychange");
   assert.equal(a.de.getAttribute("data-ylg-bg-suspended"), null);
-  for (const tag of ["optics:on", "refract:on", "tint:on", "cardHalo:on", "sky:on", "exp:on", "amb:on", "adapter:on", "nav:on", "vbSusp:false"]) {
+  for (const tag of ["optics:on", "refract:on", "tint:on", "cardHalo:on", "sky:on", "exp:on", "amb:on", "adapter:on", "nav:on", "vbSusp:false:settings"]) {
     assert.ok(a.ops.includes(tag), "missing restore on show: " + tag);
   }
+  assert.equal(a.ops.includes("vb:reconcile"), false, "foreground resume must wake ambient bridge directly without storage reconcile");
 
   // Case B: cold opened directly in background tab
   const b = runScenario(true);
@@ -454,17 +472,26 @@ queue("bootstrap tears down ALL visual engines when hidden (including cold backg
   b.doc.emit("visibilitychange");
   assert.equal(b.de.getAttribute("data-ylg-bg-suspended"), null);
   assert.ok(b.ops.includes("optics:on") && b.ops.includes("amb:on") && b.ops.includes("sky:on"));
+  assert.ok(b.ops.includes("vbSusp:false:settings"));
 });
 
-queue("vendor content-main.js and interaction-performance.css enforce background suspension", () => {
+queue("vendor content-main.js and interaction-performance.css enforce background suspension and clean resume", () => {
   const main = read("vendor/ambient/content-main.js");
+  assert.match(main, /if \(!this\.settings\.enabled \|\| !this\.isOnVideoPage\)\s*\{\s*this\.isPageHidden = isPageHidden;\s*return;\s*\}/);
   assert.match(main, /if \(isPageHidden\)\s*\{\s*this\.pageHiddenTime = performance\.now\(\);\s*this\.cancelScheduledRequestVideoFrame\(\);/);
   assert.match(main, /this\.canScheduleNextFrame\s*=\s*\(\)\s*=>\s*!\([^;]*this\.isPageHidden\s*\|\|\s*document\.hidden/);
+  assert.match(main, /this\.start = async \(initial = false\) => \{[\s\S]*?this\.isPageHidden = document\.visibilityState === 'hidden';\s*if \(!this\.isPageHidden\) \{\s*this\.isAmbientlightHiddenOnWatchPage = false;\s*\}/);
+  assert.match(main, /async function playerContainerMutation\(\) \{\s*await this\.updateView\(\);\s*this\.sizesChanged = true;/);
 
   const perfCss = read("src/styles/interaction-performance.css");
   assert.match(perfCss, /html\[data-ylg-bg-suspended="1"\]/);
   assert.match(perfCss, /animation-play-state:\s*paused\s*!important/);
   assert.match(perfCss, /:is\(#ylg-card-halo,\s*#ylg-daylight-background,\s*#ylg-shorts-glow,\s*\.ambientlight__container\)\s*\{\s*display:\s*none\s*!important/);
+  for (const sel of ["ytd-watch-metadata.ylg-glass #description", "ytd-watch-metadata.ylg-glass ytd-rich-metadata-renderer > *", "ytd-watch-metadata.ylg-glass ytd-expandable-metadata-renderer", "ytd-watch-metadata.ylg-glass ytd-info-panel-container-renderer"]) {
+    assert.ok(perfCss.includes(sel), "missing ambient filter strip selector: " + sel);
+  }
+  const ytCss = read("src/styles/youtube.css");
+  assert.match(ytCss, /ytd-watch-metadata\.ylg-glass #description > yt-interaction\s*\{[^}]*opacity:\s*0\s*!important;[^}]*pointer-events:\s*none\s*!important;/);
 });
 
 (async () => {

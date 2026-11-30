@@ -7,9 +7,9 @@
   if (root.YLG_PANEL_HOVER) return;
   var SELECTOR = "ytd-watch-metadata, ytd-comments, #secondary";
   var BLOCKED = "#masthead-container, #guide, #guide-inner-content, ytd-popup-container, tp-yt-paper-dialog, [role=dialog], .ytp-popup";
-  var started = false, frame = 0, generation = 0, panels = [], selected = null, point = null;
-  var keyboard = false, dirty = true, geoDirty = true, resizeObserver = null, modeObserver = null;
-  var leaving = new Map(), boxes = new Map();
+  var started = false, frame = 0, generation = 0, panels = [], selected = null, point = null, lastOwner = null;
+  var keyboard = false, dirty = true, geoDirty = true, expandDirty = true, resizeObserver = null, modeObserver = null;
+  var leaving = new Map(), boxes = new Map(), overhangBoxes = new Map();
   var reduced = root.matchMedia ? root.matchMedia("(prefers-reduced-motion: reduce)") : null;
   function allowed() {
     var de = document.documentElement;
@@ -22,14 +22,19 @@
   function invalidateGeometry() {
     geoDirty = true;
     boxes.clear();
+    overhangBoxes.clear();
   }
   function syncExpanded(panel) {
     if (!panel || !panel.querySelector) return false;
     if (panel.tagName !== "YTD-WATCH-METADATA" && panel.id !== "metadata") return false;
+    expandDirty = false;
     var expanded = !!panel.querySelector("#description-inline-expander[is-expanded]");
     if (panel.setAttribute && panel.removeAttribute) {
-      if (expanded) panel.setAttribute("data-ylg-desc-expanded", "1");
-      else panel.removeAttribute("data-ylg-desc-expanded");
+      if (expanded) {
+        if (!panel.hasAttribute || !panel.hasAttribute("data-ylg-desc-expanded")) panel.setAttribute("data-ylg-desc-expanded", "1");
+      } else if (!panel.hasAttribute || panel.hasAttribute("data-ylg-desc-expanded")) {
+        panel.removeAttribute("data-ylg-desc-expanded");
+      }
     }
     return expanded;
   }
@@ -42,6 +47,7 @@
     if (next === selected) return; // Pointer traffic cannot restart an animation.
     var previous = selected;
     selected = next;
+    overhangBoxes.clear();
     if (previous) {
       previous.removeAttribute("data-ylg-panel-active");
       previous.setAttribute("data-ylg-panel-leaving", "1");
@@ -61,6 +67,8 @@
     frame = 0;
     if (selected) selected.removeAttribute("data-ylg-panel-active");
     selected = null;
+    lastOwner = null;
+    expandDirty = true;
     invalidateGeometry();
     for (var i = 0; i < panels.length; i++) {
       if (panels[i] && panels[i].removeAttribute) panels[i].removeAttribute("data-ylg-desc-expanded");
@@ -72,6 +80,7 @@
   }
   function refresh() {
     dirty = false;
+    expandDirty = true;
     invalidateGeometry();
     if (resizeObserver) resizeObserver.disconnect();
     var watch = document.querySelector("ytd-watch-flexy:not([hidden])");
@@ -103,6 +112,14 @@
   function inBox(box, x, y) {
     return !!box && x >= box.left && x < box.right && y >= box.top && y < box.bottom;
   }
+  function inAnyOtherBox(skipPanel, x, y) {
+    for (var i = 0; i < panels.length; i++) {
+      var p = panels[i];
+      if (p === skipPanel) continue;
+      if (boxes.has(p) && inBox(boxes.get(p), x, y)) return true;
+    }
+    return false;
+  }
   function tick() {
     frame = 0;
     if (!allowed()) { clear(); return; }
@@ -118,13 +135,33 @@
       }
       if (allValid) geoDirty = false;
       // Preserve scaled overhang continuity when cursor rests past unscaled bottom/right edge
-      // without overlapping another panel; any entry into a neighbor panel above already wins.
+      // without overlapping another panel; cache the scaled rect so steady motion does 0 reads.
       if (next === null && selected && panels.indexOf(selected) >= 0 && selected.isConnected !== false) {
-        var sr = selected.getBoundingClientRect();
-        if (sr && sr.width > 0 && sr.height > 0 &&
-            point.x >= sr.left && point.x < sr.right &&
-            point.y >= sr.top && point.y < sr.bottom) {
+        var oh = overhangBoxes.get(selected);
+        if (oh && inBox(oh, point.x, point.y)) {
           next = selected;
+        } else {
+          var sr = selected.getBoundingClientRect();
+          if (sr && sr.width > 0 && sr.height > 0 &&
+              point.x >= sr.left && point.x < sr.right &&
+              point.y >= sr.top && point.y < sr.bottom) {
+            next = selected;
+            var base = boxes.get(selected);
+            if (base && (sr.width > (base.right - base.left) + 0.5 || sr.height > (base.bottom - base.top) + 0.5)) {
+              overhangBoxes.set(selected, { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom });
+            }
+          }
+        }
+      }
+      // Smoothly reclaim a panel that was just leaving when cursor re-enters its visible
+      // shrinking edge (and is not over any neighbor panel's unscaled layout box).
+      if (next === null && !selected && lastOwner && leaving.has(lastOwner) &&
+          panels.indexOf(lastOwner) >= 0 && lastOwner.isConnected !== false) {
+        var lr = lastOwner.getBoundingClientRect();
+        if (lr && lr.width > 0 && lr.height > 0 &&
+            point.x >= lr.left && point.x < lr.right &&
+            point.y >= lr.top && point.y < lr.bottom) {
+          next = lastOwner;
         }
       }
     } else if (keyboard && document.activeElement) {
@@ -134,7 +171,7 @@
         if (panels.indexOf(owner) >= 0) next = owner;
       }
     }
-    if (next && syncExpanded(next)) next = null;
+    if (next && (next !== selected || expandDirty) && syncExpanded(next)) next = null;
     if (next && (next.id === "secondary" || next.id === "comments" || next.tagName === "YTD-COMMENTS")) {
       var deState = document.documentElement;
       if (deState.getAttribute("data-ylg-zen-watch") === "true" ||
@@ -154,28 +191,36 @@
     if (event.pointerType === "touch") return;
     keyboard = false;
     var target = event.target;
-    if (target && target.closest && target.closest(BLOCKED)) { point = null; schedule(); return; }
+    if (target && target.closest && target.closest(BLOCKED)) { point = null; lastOwner = null; schedule(); return; }
     point = { x: event.clientX, y: event.clientY };
     var owner = target && target.closest && target.closest(SELECTOR);
+    lastOwner = owner || null;
     if (owner && panels.indexOf(owner) < 0) dirty = true;
-    if (!dirty && !geoDirty && selected && boxes.has(selected) && inBox(boxes.get(selected), point.x, point.y)) return;
+    if (!dirty && !geoDirty && selected && boxes.has(selected)) {
+      if (inBox(boxes.get(selected), point.x, point.y)) return;
+      if (overhangBoxes.has(selected) && inBox(overhangBoxes.get(selected), point.x, point.y) &&
+          !inAnyOtherBox(selected, point.x, point.y)) {
+        return;
+      }
+    }
     if (!owner && !selected && !dirty) return;
     schedule();
   }
   function key(event) {
     if (event.key !== "Tab" && !/^Arrow/.test(event.key)) return;
-    keyboard = true; point = null; schedule();
+    keyboard = true; point = null; lastOwner = null; schedule();
   }
   function pointerDown() { keyboard = false; }
   function focus() { if (keyboard) schedule(); }
-  function leave(event) { if (!event.relatedTarget) { keyboard = false; point = null; schedule(); } }
-  function reset() { point = null; keyboard = false; clear(); }
+  function leave(event) { if (!event.relatedTarget) { keyboard = false; point = null; lastOwner = null; schedule(); } }
+  function reset() { point = null; lastOwner = null; keyboard = false; clear(); }
   function navigation() {
-    reset(); panels = []; dirty = true; invalidateGeometry();
+    reset(); panels = []; dirty = true; expandDirty = true; invalidateGeometry();
     if (resizeObserver) resizeObserver.disconnect();
   }
   function onScroll() { invalidateGeometry(); schedule(); }
   function onResize() {
+    expandDirty = true;
     invalidateGeometry();
     if (!point && !keyboard) return;
     try {
@@ -183,7 +228,7 @@
     } catch (_) {}
     schedule();
   }
-  function onClick() { invalidateGeometry(); schedule(); }
+  function onClick() { expandDirty = true; invalidateGeometry(); schedule(); }
   function changed() { dirty = true; invalidateGeometry(); schedule(); }
   function modeChanged() {
     if (!allowed()) clear();

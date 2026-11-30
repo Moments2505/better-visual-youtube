@@ -313,10 +313,19 @@
     if (!activeEngine || state !== "upstream" || bgSuspended || isPageHidden()) return false;
     try {
       activeEngine.sizesChanged = true;
-      if (typeof activeEngine.updateSizes === "function") {
-        var res = activeEngine.updateSizes();
-        if (res && typeof res.catch === "function") res.catch(function () {});
+      var run = Promise.resolve();
+      if (typeof activeEngine.updateView === "function") {
+        run = run.then(function () { return activeEngine.updateView(); });
       }
+      if (typeof activeEngine.updateSizes === "function") {
+        run = run.then(function () { return activeEngine.updateSizes(); });
+      }
+      run = run.then(function () {
+        if (activeEngine.isHidden && latest && wanted(latest, mode) && typeof activeEngine.start === "function") {
+          return activeEngine.start();
+        }
+      });
+      run.catch(function () {});
       return true;
     } catch (error) { return false; }
   }
@@ -346,6 +355,9 @@
   function setBackgroundSuspended(suspended, opts) {
     var next = Boolean(suspended);
     var silent = Boolean(opts && opts.silent);
+    if (opts && opts.settings && typeof opts.settings === "object") {
+      latest = JSON.parse(JSON.stringify(opts.settings));
+    }
     if (next === bgSuspended) return Promise.resolve(false);
     bgSuspended = next;
     if (silent) return Promise.resolve(false);
