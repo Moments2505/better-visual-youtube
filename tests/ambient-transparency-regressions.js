@@ -10,7 +10,7 @@ const vendor = read("vendor/ambient/content-main.js");
 const cases = [];
 const test = (name, fn) => cases.push({ name, fn });
 
-for (const file of ["vendor/ambient/content-main.js", "vendor/ambient/content.js"]) {
+for (const file of ["vendor/ambient/content-main.js"]) {
   test(file + " retains original surrounding defaults", () => {
     const source = read(file);
     for (const [name, value] of [["surroundingContentFillOpacity", 10], ["surroundingContentShadowSize", 15]]) {

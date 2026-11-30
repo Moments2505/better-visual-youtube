@@ -2093,11 +2093,47 @@ Click on the questionmark for more and updated information about these artifacts
           if (id !== globalRunId) {
             return;
           }
+          // Single Frame Bus: compute strided interior RGB on worker thread while imageData is already in CPU RAM.
+          let frameColor = null;
+          try {
+            const buf = image && image.imageData && image.imageData.data;
+            if (buf && imgW > 0 && imgH > 0) {
+              const x0 = Math.min(imgW - 1, Math.max(0, leftPx));
+              const x1 = Math.max(x0 + 1, imgW - Math.max(0, rightPx));
+              const y0 = Math.min(imgH - 1, Math.max(0, topPx));
+              const y1 = Math.max(y0 + 1, imgH - Math.max(0, bottomPx));
+              const sx = Math.max(1, ((x1 - x0) / 12) | 0);
+              const sy = Math.max(1, ((y1 - y0) / 12) | 0);
+              let sr = 0, sg = 0, sb = 0, sn = 0, lr = 0, lg = 0, lb = 0, ln = 0;
+              for (let py = y0; py < y1; py += sy) {
+                const rowOff = py * imgW;
+                for (let px = x0; px < x1; px += sx) {
+                  const off = (rowOff + px) << 2;
+                  if (buf[off + 3] < 8) continue;
+                  const pr = buf[off], pg = buf[off + 1], pb = buf[off + 2];
+                  sr += pr; sg += pg; sb += pb; sn++;
+                  if (pr + pg + pb > 54 || pr > 22 || pg > 22 || pb > 22) {
+                    lr += pr; lg += pg; lb += pb; ln++;
+                  }
+                }
+              }
+              if (sn > 0) {
+                const useLit = ln >= Math.max(4, Math.floor(sn * 0.15));
+                const denom = useLit ? ln : sn;
+                frameColor = {
+                  r: Math.round((useLit ? lr : sr) / denom),
+                  g: Math.round((useLit ? lg : sg) / denom),
+                  b: Math.round((useLit ? lb : sb) / denom)
+                };
+              }
+            }
+          } catch (_) {}
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           this.postMessage({
             id,
             horizontalBarSizeInfo,
-            verticalBarSizeInfo
+            verticalBarSizeInfo,
+            frameColor
           });
         } catch (ex) {
           if (id === globalRunId) {
@@ -2316,8 +2352,12 @@ Click on the questionmark for more and updated information about these artifacts
                 const minPercentage = 1.25 + offsetPercentage;
                 const {
                   horizontalBarSizeInfo = {},
-                  verticalBarSizeInfo = {}
+                  verticalBarSizeInfo = {},
+                  frameColor
                 } = e.data;
+                if (frameColor && typeof window !== 'undefined' && window.YLG_TINT && typeof window.YLG_TINT.ingestFrameColor === 'function') {
+                  try { window.YLG_TINT.ingestFrameColor(frameColor.r, frameColor.g, frameColor.b); } catch (_) {}
+                }
                 const hTopIn = horizontalBarSizeInfo.topPercentage !== undefined ? { percentage: horizontalBarSizeInfo.topPercentage, certainty: horizontalBarSizeInfo.certainty, color: horizontalBarSizeInfo.color } : horizontalBarSizeInfo;
                 const hBotIn = horizontalBarSizeInfo.bottomPercentage !== undefined ? { percentage: horizontalBarSizeInfo.bottomPercentage, certainty: horizontalBarSizeInfo.certainty, color: horizontalBarSizeInfo.color } : horizontalBarSizeInfo;
                 const vLeftIn = verticalBarSizeInfo.topPercentage !== undefined ? { percentage: verticalBarSizeInfo.topPercentage, certainty: verticalBarSizeInfo.certainty, color: verticalBarSizeInfo.color } : verticalBarSizeInfo;
@@ -2569,1056 +2609,60 @@ Click on the questionmark for more and updated information about these artifacts
   const FRAMESYNC_VIDEOFRAMES = 2;
   const DEBANDING_BLEND_MODE_LCD = 0;
   const DEBANDING_BLEND_MODE_OLED = 1;
-  const feedbackFormLink = getFeedbackFormLink();
   const version = getVersion();
-  const getSettingQuerySelector = name => `#setting-${name.replace(/\./g, '\\.')}`;
   class Settings {
-    constructor(ambientlight, menuBtnParent, menuElemParent) {
-      this.saveStorageEntryTimeout = {};
+    constructor(ambientlight) {
+      this.ambientlight = ambientlight;
+      this.webGLCrashDate = undefined;
+      this.webGLCrashVersion = undefined;
+      prepareSettingsConfigOnce();
+      const webGLCapable = supportsWebGL();
+      const initialPatch = (typeof window !== 'undefined' && window.YLG_AMBIENT_VENDOR &&
+        typeof window.YLG_AMBIENT_VENDOR.getInitialPatch === 'function')
+        ? (window.YLG_AMBIENT_VENDOR.getInitialPatch() || {})
+        : {};
+      for (const setting of SettingsConfig) {
+        if (!setting || !setting.name || setting.type === 'section') continue;
+        const patchKey = `setting-${setting.name}`;
+        let val = Object.prototype.hasOwnProperty.call(initialPatch, patchKey)
+          ? initialPatch[patchKey]
+          : setting.default;
+        if (setting.name === 'webGL') {
+          val = webGLCapable && val !== false;
+        }
+        this[setting.name] = val;
+      }
+      if (!this.webGL) {
+        const spreadCfg = SettingsConfig.find(s => s.name === 'spread');
+        if (spreadCfg) spreadCfg.max = 200;
+        if (this.spread > 200) this.spread = 200;
+      }
       this.handleWebGLCrash = async () => {
         this.webGLCrashDate = new Date();
-        this.saveStorageEntry('webGLCrash', +this.webGLCrashDate);
-        this.saveStorageEntry('webGLCrashVersion', version);
+        this.webGLCrashVersion = version;
         this.set('webGL', false, true, true);
-        this.updateVisibility();
-        this.saveStorageEntry('flickerReduction', undefined);
-        this.saveStorageEntry('frameFading', undefined);
-        this.saveStorageEntry('resolution', undefined);
-        SettingsConfig.find(setting => setting.name === 'spread').max = 200;
-        if (this.spread > 200) this.set('spread', 200, true, false);
-        const spreadRangeInputElem = this.menuElem.querySelector(`#setting-spread-range`);
-        if (spreadRangeInputElem) spreadRangeInputElem.max = 200;
-        await this.flushPendingStorageEntries();
-        this.updateWebGLCrashDescription();
+        const spreadCfg = SettingsConfig.find(s => s.name === 'spread');
+        if (spreadCfg) spreadCfg.max = 200;
+        if (this.spread > 200) this.set('spread', 200, true, true);
       };
-      this.updateWebGLCrashDescription = () => {
-        const disabledText = SettingsConfig.find(setting => setting.name === 'webGL').disabled || '';
-        const labelElem = this.menuElem.querySelector('#setting-webGL .ytp-menuitem-label');
-        let descriptionElem = this.menuElem.querySelector('#setting-webGL .ytp-menuitem-label .ytpa-menuitem-description');
-        if (!descriptionElem) {
-          descriptionElem = document.createElement('span');
-          descriptionElem.className = 'ytpa-menuitem-description';
-          labelElem.appendChild(descriptionElem);
-        }
-        descriptionElem.classList.add('ytpa-menuitem-description--warning');
-        let descriptionText = disabledText;
-        if (this.webGLCrashDate) {
-          descriptionText += `${disabledText ? '\r\nAnd the WebGL renderer previously failed' : 'Failed to load'} at ${this.webGLCrashDate.toLocaleTimeString()} ${this.webGLCrashDate.toLocaleDateString()}`;
-          descriptionText += `\r\n\r\nCheck the Hardware acceleration and WebGL settings in your browser or click on the link "troubleshoot performance problems" at the top of this menu to troubleshoot this problem.`;
-          if (!disabledText) descriptionText += `\r\n\r\nNote: You can re-enable this setting to try it again. In case the WebGL renderer fails again we will update the time at which it failed.`;
-        }
-        descriptionElem.textContent = descriptionText;
-      };
-      this.menuOnCloseScrollBottom = -1;
-      this.menuOnCloseScrollHeight = 1;
-      this.onSettingsBtnClicked = async () => {
-        const isOpen = this.menuElem.classList.contains('is-visible') || this.menuElem.classList.contains('fade-out');
-        if (isOpen) return;
-        while (!this.ambientlight.initializedTime) {
-          await new Promise(resolve => setTimeout$1(resolve, 500));
-        }
-        this.menuElem.classList.remove('fade-out');
-        this.menuElem.classList.add('is-visible');
-        if (this.menuOnCloseScrollBottom !== -1) {
-          const percentage = this.menuElem.scrollHeight / this.menuOnCloseScrollHeight;
-          this.menuElem.scrollTop = this.menuElem.scrollHeight - this.menuElem.offsetHeight - this.menuOnCloseScrollBottom * percentage;
-        }
-        this.menuBtn.setAttribute('aria-expanded', true);
-        if (this.ambientlight.videoPlayerElem) {
-          this.ambientlight.videoPlayerElem.classList.add('ytp-ambientlight-settings-shown');
-        }
-        on(document.body, 'click', this.onCloseMenu, {
-          capture: true
-        });
-        setTimeout$1(() => {
-          this.scrollToWarning();
-        }, 100);
-      };
-      this.onCloseMenu = e => {
-        const isOpen = this.menuElem.classList.contains('is-visible') || this.menuElem.classList.contains('fade-out');
-        if (!isOpen) return;
-        if (this.menuElem === e.target || this.menuElem.contains(e.target)) return;
-        e.stopPropagation();
-        this.menuOnCloseScrollBottom = !this.menuElem.scrollTop ? -1 : this.menuElem.scrollHeight - this.menuElem.offsetHeight - this.menuElem.scrollTop;
-        this.menuOnCloseScrollHeight = this.menuElem.scrollHeight;
-        on(this.menuElem, 'animationend', this.onSettingsFadeOutEnd);
-        this.onSettingsFadeOutEndTimeout = setTimeout$1(() => {
-          if (!this.onSettingsFadeOutEndTimeout) return;
-          this.onSettingsFadeOutEndTimeout = undefined;
-          this.onSettingsFadeOutEnd();
-        }, 500);
-        this.menuElem.classList.add('fade-out');
-        this.menuBtn.setAttribute('aria-expanded', false);
-        if (this.ambientlight.videoPlayerElem) {
-          this.ambientlight.videoPlayerElem.classList.remove('ytp-ambientlight-settings-shown');
-        }
-        off(document.body, 'click', this.onCloseMenu);
-        this.hideUpdatesBadge();
-      };
-      this.onSettingsFadeOutEnd = () => {
-        off(this.menuElem, 'animationend', this.onSettingsFadeOutEnd);
-        if (this.onSettingsFadeOutEndTimeout) {
-          clearTimeout(this.onSettingsFadeOutEndTimeout);
-          this.onSettingsFadeOutEndTimeout = undefined;
-        }
-        this.menuElem.classList.remove('fade-out', 'is-visible');
-      };
-      this.onLoaded = () => {
-        if (!this.menuBtn.classList.contains('is-loading')) return;
-        this.menuBtn.classList.remove('is-loading');
-        this.settingsMenuBtnTooltipText.textContent = 'Ambient light settings';
-        this.showUpdatesMessage();
-      };
-      this.onError = ex => {
-        var _this$menuBtn, _this$menuBtn$classLi, _this$menuBtn$classLi2;
-        const message = (ex === null || ex === void 0 ? void 0 : ex.message) ?? typeof ex;
-        if ((_this$menuBtn = this.menuBtn) !== null && _this$menuBtn !== void 0 && (_this$menuBtn$classLi = _this$menuBtn.classList) !== null && _this$menuBtn$classLi !== void 0 && (_this$menuBtn$classLi2 = _this$menuBtn$classLi.contains) !== null && _this$menuBtn$classLi2 !== void 0 && _this$menuBtn$classLi2.call(_this$menuBtn$classLi, 'is-loading')) {
-          this.menuBtn.classList.add('has-warning');
-          this.settingsMenuBtnTooltipText.textContent = `Ambient light failed to load:\n${message}`;
-        } else {
-          this.setWarning(`An error occured:\n${message}`, true);
-        }
-      };
-      this.controlledSettings = [{
-        name: 'horizontalBarsClipPercentage',
-        controllers: ['detectHorizontalBarSizeEnabled']
-      }, {
-        name: 'verticalBarsClipPercentage',
-        controllers: ['detectVerticalBarSizeEnabled']
-      }, {
-        name: 'framerateLimit',
-        controllers: ['frameBlending', 'frameFading']
-      }, {
-        name: 'frameBlending',
-        controllers: ['frameFading']
-      }, {
-        name: 'frameFading',
-        controllers: ['frameBlending']
-      }];
-      this.optionalSettings = [{
-        names: ['detectHorizontalBarSizeEnabled', 'detectVerticalBarSizeEnabled'],
-        visible: () => this.ambientlight.getImageDataAllowed
-      }, {
-        names: ['detectColoredHorizontalBarSizeEnabled', 'barSizeDetectionAverageHistorySize', 'detectHorizontalBarSizeOffsetPercentage', 'barSizeDetectionAllowedElementsPercentage', 'barSizeDetectionAllowedUnevenBarsPercentage'],
-        visible: () => this.ambientlight.getImageDataAllowed && (this.detectHorizontalBarSizeEnabled || this.detectVerticalBarSizeEnabled)
-      }, {
-        names: ['frameBlending'],
-        visible: () => this.frameSync !== 1
-      }, {
-        names: ['frameBlendingSmoothness'],
-        visible: () => this.frameBlending && this.frameSync !== 1
-      }, {
-        names: ['chromiumBugVideoJitterWorkaround'],
-        visible: () => this.ambientlight.enableChromiumBugVideoJitterWorkaround && this.webGL
-      }, {
-        names: ['videoOverlaySyncThreshold'],
-        visible: () => this.videoOverlayEnabled
-      }, {
-        names: ['headerShadowOpacity'],
-        visible: () => this.headerShadowSize
-      }, {
-        names: ['surroundingContentShadowOpacity'],
-        visible: () => this.surroundingContentShadowSize
-      }, {
-        names: ['surroundingContentTextAndBtnOnly'],
-        visible: () => this.surroundingContentShadowSize && this.surroundingContentShadowOpacity || this.headerShadowSize && this.headerShadowOpacity
-      }, {
-        names: ['videoShadowOpacity'],
-        visible: () => this.videoShadowSize
-      }, {
-        names: ['resolution', 'vibrance', 'frameFading', 'flickerReduction', 'fixedPosition'],
-        visible: () => this.webGL
-      }, {
-        names: ['chromiumDirectVideoOverlayWorkaround'],
-        visible: () => this.ambientlight.enableChromiumBugDirectVideoOverlayWorkaround
-      }, {
-        names: ['framerateLimit'],
-        visible: () => !this.ambientlight.isVrVideo
-      }, {
-        names: ['showBarDetectionStats'],
-        visible: () => this.detectHorizontalBarSizeEnabled || this.detectVerticalBarSizeEnabled
-      }, {
-        names: [`webGL`],
-        visible: () => this.advancedSettings || !this.webGL
-      }, {
-        names: [`videoScale.${VIEW_SMALL}`],
-        visible: () => this.ambientlight.view === VIEW_SMALL
-      }, {
-        names: [`videoScale.${VIEW_THEATER}`],
-        visible: () => this.ambientlight.view === VIEW_THEATER
-      }, {
-        names: [`videoScale.${VIEW_FULLSCREEN}`],
-        visible: () => this.ambientlight.view === VIEW_FULLSCREEN
-      }];
-      this.pendingStorageEntries = {};
-      this.getKeys = () => ({
-        enabled: SettingsConfig.find(setting => setting.name === 'enabled').key,
-        detectHorizontalBarSizeEnabled: SettingsConfig.find(setting => setting.name === 'detectHorizontalBarSizeEnabled').key,
-        detectVerticalBarSizeEnabled: SettingsConfig.find(setting => setting.name === 'detectVerticalBarSizeEnabled').key,
-        detectVideoFillScaleEnabled: SettingsConfig.find(setting => setting.name === 'detectVideoFillScaleEnabled').key
-      });
-      this.onBezelElemAnimationEnd = () => {
-        off(this.bezelElem, 'animationend', this.onBezelElemAnimationEnd);
-        if (this.onBezelElemAnimationEndTimeout) {
-          clearTimeout(this.onBezelElemAnimationEndTimeout);
-          this.onBezelElemAnimationEndTimeout = undefined;
-        }
-        this.bezelElem.classList.add('ytal-bezel--no-animation');
-      };
-      this.updateAverageVideoFramesDifferenceInfo = () => {
-        if (!this.menuElem) return;
-        let message = '';
-        if (this.energySaver) {
-          if (this.ambientlight.averageVideoFramesDifference < 0.002) {
-            message = 'Detected a still image as video\nThe framerate has been limited to: 0.2 fps\n\nLimited by the advanced setting:\nQuality > Save energy on static videos';
-          } else if (this.ambientlight.averageVideoFramesDifference < 0.0175) {
-            message = 'Detected only small movements in the video\nThe framerate has been limited to: 1 fps\n\nLimited by the advanced setting:\nQuality > Save energy on static videos';
-          }
-        }
-        this.infoElem.textContent = message;
-        this.infoItemElem.style.display = message ? '' : 'none';
-      };
-      this.showUpdatesMessage = async () => {
-        try {
-          if (!version) return;
-          let entries;
-          try {
-            entries = (await storage.get(['shown-version-updates'], true)) || {};
-          } catch (ex) {
-            console.log(ex);
-            return;
-          }
-          const installedVersion = entries['shown-version-updates'];
-          if (installedVersion === version) return;
-          if (!this.updateItemElem) return;
-          this.updateItemElem.style.display = '';
-          this.menuBtn.classList.toggle('has-updates', true);
-          this.menuBtn.title = "Ambient light has been updated with new settings\nClick to see what's new";
-          this.showingUpdatesMessage = true;
-        } catch (ex) {
-          SentryReporter.captureException(ex);
-        }
-      };
-      this.hideUpdatesMessage = () => {
-        if (this.updateItemElem.style.display === 'none') return;
-        this.updateItemElem.style.display = 'none';
-        this.showingUpdatesMessage = undefined;
-        this.hideUpdatesBadge();
-      };
-      this.hideUpdatesBadge = () => {
-        if (!this.menuBtn.classList.contains('has-updates')) return;
-        this.menuBtn.classList.toggle('has-updates', false);
-        this.menuBtn.title = '';
-        storage.set('shown-version-updates', version);
-      };
-      this.handleDocumentVisibilityChange = () => {
-        const isPageHidden = document.visibilityState === 'hidden';
-        if (isPageHidden) return;
-        setTimeout$1(() => {
-          if (!this.pendingWarning) return;
-          this.pendingWarning();
-        }, 1);
-      };
-      this.setWarning = (message, optional = false, icon = true, type = undefined) => {
-        if (!this.menuElem || this.ambientlight.isPageHidden) {
-          this.pendingWarning = () => this.setWarning(message, optional, icon, type);
-          return;
-        } else {
-          this.pendingWarning = undefined;
-        }
-        if (optional && this.warningElem.textContent.length) return;
-        if (this.warningElem.textContent === message) return;
-        if (!message && type && this.warningType !== type) return;
-        this.warningItemElem.style.display = message ? '' : 'none';
-        this.warningElem.textContent = message;
-        this.warningType = type;
-        this.menuBtn.classList.toggle('has-warning', icon && !!message);
-        this.scrollToWarningQueued = !!message;
-        if (!message) return;
-        this.scrollToWarning();
-      };
-      return async function settingsConstructor() {
-        this.ambientlight = ambientlight;
-        this.menuBtnParent = menuBtnParent;
-        this.menuElemParent = menuElemParent;
-        await this.getAll();
-        this.initMenu();
-        if (this.webGLCrashDate) this.updateWebGLCrashDescription();
-        if (this.pendingWarning) this.pendingWarning();
-        return this;
-      }.bind(this)();
+      this.updateWebGLCrashDescription = () => {};
+      this.onCloseMenu = () => {};
+      this.onLoaded = () => {};
+      this.onError = () => {};
+      this.getKeys = () => ({});
+      this.updateVisibility = () => {};
+      this.updateAverageVideoFramesDifferenceInfo = () => {};
+      this.saveStorageEntry = () => {};
+      this.setWarning = () => {};
+      this.displayBezelForSetting = () => {};
+      this.updateHdr = () => {};
+      return Promise.resolve(this);
     }
-    async getAll() {
-      let storedSettings = {};
-      try {
-        storedSettings = await Settings.getStoredSettingsCached();
-      } catch {
-        this.setWarning('Your previous settings cannot be loaded because the extension could have been updated.\nRefresh the page to retry again.');
-      }
-      const webGLCrash = storedSettings['setting-webGLCrash'];
-      const webGLCrashVersion = storedSettings['setting-webGLCrashVersion'];
-      if (webGLCrash && webGLCrashVersion === version) {
-        this.webGLCrashDate = new Date(webGLCrash);
-        this.webGLCrashVersion = webGLCrashVersion;
-      }
-      for (const setting of SettingsConfig) {
-        const value = storedSettings[`setting-${setting.name}`];
-        this[setting.name] = this.processStorageEntry(setting.name, value);
-        if (setting.defaultKey !== undefined) {
-          let key = storedSettings[`setting-${setting.name}-key`];
-          if (key == null) key = setting.defaultKey;
-          setting.key = key;
-        }
-      }
-      this.migrate(storedSettings);
-      if (this.frameBlending && this.framerateLimit !== 0) {
-        this.set('framerateLimit', 0);
-      }
-      await this.flushPendingStorageEntries();
-      if (this.enabled) document.documentElement.toggleAttribute('data-ambientlight-hide-scrollbar', this.hideScrollbar);
-    }
-    migrate(storedSettings) {
-      const surroundingContentImagesTransparency = storedSettings['setting-surroundingContentImagesTransparency'];
-      if (typeof surroundingContentImagesTransparency === 'number') {
-        const opacity = 100 - surroundingContentImagesTransparency;
-        this.set('surroundingContentImagesOpacity', opacity);
-        this['surroundingContentImagesOpacity'] = opacity;
-        this.saveStorageEntry('surroundingContentImagesTransparency', undefined);
-      }
-    }
-    createMenuElement() {
-      const elem = document.createElement('div');
-      elem.className = `ytp-popup ytp-settings-menu ytp-rounded-menu ytpa-ambientlight-settings-menu ${this.advancedSettings ? 'ytpa-ambientlight-settings-menu--advanced' : ''}`;
-      elem.id = 'ytp-id-190';
-      const panel = document.createElement('div');
-      panel.className = 'ytp-panel';
-      elem.appendChild(panel);
-      const menu = document.createElement('div');
-      menu.className = 'ytp-panel-menu';
-      menu.role = 'menu';
-      panel.appendChild(menu);
-      const warning = document.createElement('div');
-      warning.className = 'ytp-menuitem ytpa-menuitem--warning';
-      warning.style.display = 'none';
-      menu.appendChild(warning);
-      const warningLabel = document.createElement('div');
-      warningLabel.className = 'ytp-menuitem-label';
-      warningLabel.rowspan = '2';
-      warning.appendChild(warningLabel);
-      const warningSpan = document.createElement('span');
-      warningSpan.className = 'ytpa-warning';
-      warningSpan.rowspan = '2';
-      warningLabel.appendChild(warningSpan);
-      const warningCloseButton = document.createElement('button');
-      warningCloseButton.className = 'ytpa-warning-close-btn';
-      warningCloseButton.title = 'Close warning';
-      warning.appendChild(warningCloseButton);
-      const info = document.createElement('div');
-      info.className = 'ytp-menuitem ytpa-menuitem--info';
-      info.style.display = 'none';
-      menu.appendChild(info);
-      const infoLabel = document.createElement('div');
-      infoLabel.className = 'ytp-menuitem-label';
-      infoLabel.rowspan = '2';
-      info.appendChild(infoLabel);
-      const infoSpan = document.createElement('span');
-      infoSpan.className = 'ytpa-info';
-      infoSpan.rowspan = '2';
-      infoLabel.appendChild(infoSpan);
-      const header1 = document.createElement('div');
-      header1.className = 'ytp-menuitem ytpa-menuitem--header';
-      menu.appendChild(header1);
-      const header1Label = document.createElement('div');
-      header1Label.className = 'ytp-menuitem-label';
-      header1.appendChild(header1Label);
-      const header1Content = document.createElement('div');
-      header1Content.className = 'ytp-menuitem-content';
-      header1.appendChild(header1Content);
-      const troubleshootLink = document.createElement('a');
-      troubleshootLink.className = 'ytpa-feedback-link';
-      troubleshootLink.href = 'https://github.com/WesselKroos/youtube-ambilight/blob/master/TROUBLESHOOT.md';
-      troubleshootLink.target = '_blank';
-      troubleshootLink.rel = 'noopener';
-      header1Label.appendChild(troubleshootLink);
-      const troubleshootLinkText = document.createElement('span');
-      troubleshootLinkText.className = 'ytpa-feedback-link__text';
-      troubleshootLinkText.textContent = 'Troubleshoot performance problems';
-      troubleshootLink.appendChild(troubleshootLinkText);
-      const toolbar = document.createElement('div');
-      toolbar.className = 'ytpa-settings-toolbar';
-      header1Content.appendChild(toolbar);
-      const importBtn = document.createElement('button');
-      importBtn.className = 'ytpa-export-import-settings-btn';
-      importBtn.type = 'button';
-      toolbar.appendChild(importBtn);
-      const importTooltip = document.createElement('span');
-      importTooltip.className = 'ytpa-export-import-settings-btn__tooltip';
-      importTooltip.textContent = `How to export or import settings: 
-1. Click on the extension icon to open the option. 
-2. Scroll down to "Import / Export settings"`;
-      importBtn.appendChild(importTooltip);
-      const resetBtn = document.createElement('button');
-      resetBtn.className = 'ytpa-reset-settings-btn';
-      resetBtn.type = 'button';
-      resetBtn.title = 'Reset all settings';
-      toolbar.appendChild(resetBtn);
-      const header2 = document.createElement('div');
-      header2.className = 'ytp-menuitem ytpa-menuitem--header';
-      menu.appendChild(header2);
-      const header2Label = document.createElement('div');
-      header2Label.className = 'ytp-menuitem-label';
-      header2.appendChild(header2Label);
-      const feedbackLink = document.createElement('a');
-      feedbackLink.className = 'ytpa-feedback-link';
-      feedbackLink.href = feedbackFormLink;
-      feedbackLink.target = '_blank';
-      feedbackLink.rel = 'noopener';
-      header2Label.appendChild(feedbackLink);
-      const feedbackLinkText = document.createElement('span');
-      feedbackLinkText.className = 'ytpa-feedback-link__text';
-      feedbackLinkText.textContent = 'Give feedback or a rating';
-      feedbackLink.appendChild(feedbackLinkText);
-      let sectionContent;
-      for (const i in SettingsConfig) {
-        const setting = SettingsConfig[i];
-        const value = this[setting.name];
-        let classes = 'ytp-menuitem';
-        if (setting.advanced) classes += ' ytpa-menuitem--advanced';
-        if (setting.hdr) classes += ' ytpa-menuitem--hdr';
-        if (setting.new) classes += ' ytpa-menuitem--new';
-        if (setting.experimental) classes += ' ytpa-menuitem--experimental';
-        const labelElems = [];
-        labelElems.push(document.createTextNode(setting.label));
-        if (setting.key) {
-          labelElems.push(document.createTextNode('['));
-          const labelKey = document.createElement('span');
-          labelKey.contentEditable = true;
-          labelKey.className = 'ytpa-menuitem-key';
-          labelKey.title = 'Click here and press a key to change the hotkey\n(Or press the escape key to disable this hotkey)';
-          labelKey.textContent = setting.key;
-          labelElems.push(labelKey);
-          labelElems.push(document.createTextNode(']'));
-        }
-        if (setting.questionMark) {
-          const questionMark = document.createElement('a');
-          questionMark.title = setting.questionMark.title;
-          questionMark.style.padding = '0 5px';
-          questionMark.textContent = '?';
-          if (setting.questionMark.href) {
-            questionMark.href = setting.questionMark.href;
-            questionMark.target = '_blank';
-            questionMark.rel = 'noopener';
-          } else {
-            questionMark.href = '#';
-            questionMark.addEventListener('click', () => false);
-          }
-          labelElems.push(questionMark);
-        }
-        if (setting.description) {
-          labelElems.push(document.createElement('br'));
-          const labelDescription = document.createElement('span');
-          labelDescription.className = 'ytpa-menuitem-description';
-          labelDescription.textContent = setting.description;
-          labelElems.push(labelDescription);
-        }
-        if (setting.type === 'section') {
-          const section = document.createElement('div');
-          section.className = `ytpa-section ${value ? 'is-collapsed' : ''} ${setting.advanced ? 'ytpa-section--advanced' : ''} ${setting.hdr ? 'ytpa-section--hdr' : ''}`;
-          section.dataset.name = setting.name;
-          menu.appendChild(section);
-          const cell1 = document.createElement('div');
-          cell1.className = 'ytpa-section__cell';
-          section.appendChild(cell1);
-          const label = document.createElement('div');
-          label.className = 'ytpa-section__label';
-          label.replaceChildren(...labelElems);
-          cell1.appendChild(label);
-          const cell2 = document.createElement('div');
-          cell2.className = 'ytpa-section__cell';
-          section.appendChild(cell2);
-          const fill = document.createElement('div');
-          fill.className = 'ytpa-section__fill';
-          fill.textContent = '-';
-          cell2.appendChild(fill);
-          sectionContent = document.createElement('div');
-          sectionContent.className = 'ytpa-section-content';
-          menu.appendChild(sectionContent);
-        }
-        if (setting.type === 'checkbox') {
-          const checkbox = document.createElement('div');
-          checkbox.id = `setting-${setting.name}`;
-          checkbox.className = classes;
-          checkbox.role = 'menuitemcheckbox';
-          checkbox.ariaChecked = value ? 'true' : 'false';
-          if (setting.disabled) {
-            checkbox.ariaDisabled = 'true';
-            checkbox.title = 'This setting is unavailable';
-          } else {
-            checkbox.title = 'Right click to reset';
-            checkbox.tabindex = '0';
-          }
-          sectionContent.appendChild(checkbox);
-          const label = document.createElement('div');
-          label.className = 'ytp-menuitem-label';
-          checkbox.appendChild(label);
-          label.replaceChildren(...labelElems);
-          if (setting.disabled) {
-            const description = document.createElement('span');
-            description.className = 'ytpa-menuitem-description';
-            description.style.color = '#fa0';
-            description.textContent = setting.disabled;
-            label.appendChild(description);
-          }
-          const content = document.createElement('div');
-          content.className = 'ytp-menuitem-content';
-          checkbox.appendChild(content);
-          const toggle = document.createElement('div');
-          toggle.className = 'ytp-menuitem-toggle-checkbox';
-          content.appendChild(toggle);
-        }
-        if (setting.type === 'list') {
-          const wrapper = document.createElement('div');
-          wrapper.id = `setting-${setting.name}`;
-          wrapper.className = 'ytp-menuitem-range-wrapper';
-          sectionContent.appendChild(wrapper);
-          const list = document.createElement('div');
-          list.className = classes;
-          list.ariaHasPopup = 'false';
-          list.role = 'menuitemrange';
-          list.tabIndex = 0;
-          wrapper.appendChild(list);
-          const label = document.createElement('div');
-          label.className = 'ytp-menuitem-label';
-          label.replaceChildren(...labelElems);
-          list.appendChild(label);
-          const content = document.createElement('div');
-          content.className = 'ytp-menuitem-content';
-          list.appendChild(content);
-          if (setting.manualinput !== false) {
-            const manualInput = document.createElement('input');
-            manualInput.id = `setting-${setting.name}-manualinput`;
-            manualInput.className = 'ytpa-menuitem-input';
-            manualInput.type = 'text';
-            manualInput.value = value;
-            content.appendChild(manualInput);
-          }
-          const valueElem = document.createElement('div');
-          valueElem.id = `setting-${setting.name}-value`;
-          valueElem.className = 'ytp-menuitem-value';
-          valueElem.textContent = this.getSettingListDisplayText(setting);
-          content.appendChild(valueElem);
-          const range = document.createElement('div');
-          range.className = `ytp-menuitem-range ${setting.snapPoints ? 'ytp-menuitem-range--has-snap-points' : ''}`;
-          range.setAttribute('rowspan', '2');
-          range.title = 'Right click to reset';
-          wrapper.appendChild(range);
-          const input = document.createElement('input');
-          input.id = `setting-${setting.name}-range`;
-          input.type = 'range';
-          input.setAttribute('colspan', '2');
-          if (setting.min !== undefined) input.min = setting.min.toString();
-          if (setting.max !== undefined) input.max = setting.max.toString();
-          if (setting.valuePoints) {
-            input.min = '0';
-            input.max = (setting.valuePoints.length - 1).toString();
-          }
-          if (setting.step || setting.valuePoints) input.step = setting.step || 1;
-          input.value = this.getInputRangeValue(setting.name);
-          range.appendChild(input);
-          if (setting.snapPoints) {
-            const datalist = document.createElement('datalist');
-            datalist.className = 'setting-range-datalist';
-            datalist.id = `snap-points-${setting.name}`;
-            wrapper.appendChild(datalist);
-            for (const {
-              label,
-              hiddenLabel,
-              value,
-              flip
-            } of setting.snapPoints) {
-              const option = document.createElement('option');
-              option.className = `setting-range-datalist__label ${flip ? 'setting-range-datalist__label--flip' : ''}`;
-              option.title = `Set to ${hiddenLabel || label}`;
-              option.style.marginLeft = `${(value + -setting.min) * (100 / (setting.max - setting.min))}%`;
-              option.value = value.toString();
-              option.label = label || '';
-              option.textContent = option.label;
-              datalist.appendChild(option);
-            }
-          }
-        }
-      }
-      return elem;
-    }
-    initMenu() {
-      this.menuBtn = this.createMenuButton();
-      on(this.menuBtn, 'click', this.onSettingsBtnClicked);
-      const settingsMenuBtnTooltip = document.createElement('div');
-      settingsMenuBtnTooltip.className = 'ytp-tooltip ytp-bottom ytp-ambientlight-settings-button-tooltip';
-      settingsMenuBtnTooltip.setAttribute('aria-live', 'polite');
-      settingsMenuBtnTooltip.style.opacity = 0;
-      const settingsMenuBtnTooltipTextWrapper = document.createElement('div');
-      settingsMenuBtnTooltipTextWrapper.className = 'ytp-tooltip-text-wrapper';
-      settingsMenuBtnTooltip.prepend(settingsMenuBtnTooltipTextWrapper);
-      this.settingsMenuBtnTooltipText = document.createElement('span');
-      this.settingsMenuBtnTooltipText.className = 'ytp-tooltip-bottom-text';
-      this.settingsMenuBtnTooltipText.appendChild(document.createTextNode('Ambient light loading is paused.'));
-      this.settingsMenuBtnTooltipText.appendChild(document.createElement('br'));
-      this.settingsMenuBtnTooltipText.appendChild(document.createTextNode('Waiting for the video and page to be loaded first...'));
-      settingsMenuBtnTooltipTextWrapper.prepend(this.settingsMenuBtnTooltipText);
-      this.menuBtn.prepend(settingsMenuBtnTooltip);
-      const ytSettingsBtn = document.querySelector('ytd-player [data-tooltip-target-id="ytp-autonav-toggle-button"]');
-      if (ytSettingsBtn) {
-        ytSettingsBtn.parentNode.insertBefore(this.menuBtn, ytSettingsBtn);
-      } else {
-        this.menuBtnParent.prepend(this.menuBtn);
-      }
-      setDisplayErrorHandler(this.onError);
-      this.menuElem = this.createMenuElement();
-      this.updateItemElem = this.menuElem.querySelector('.ytpa-menuitem--updates');
-      if (this.updateItemElem) {
-        on(this.updateItemElem, 'click', this.hideUpdatesMessage);
-      }
-      this.warningItemElem = this.menuElem.querySelector('.ytpa-menuitem--warning');
-      this.warningElem = this.warningItemElem.querySelector('.ytpa-warning');
-      this.warningCloseBtn = this.warningItemElem.querySelector('.ytpa-warning-close-btn');
-      if (this.warningCloseBtn) {
-        on(this.warningCloseBtn, 'click', () => this.setWarning());
-      }
-      this.infoItemElem = this.menuElem.querySelector('.ytpa-menuitem--info');
-      this.infoElem = this.infoItemElem.querySelector('.ytpa-info');
-      const resetSettingsBtnElem = this.menuElem.querySelector('.ytpa-reset-settings-btn');
-      on(resetSettingsBtnElem, 'click', async () => {
-        if (!confirm('Are you sure you want to reset ALL the settings and reload the watch page?')) return;
-        for (const setting of SettingsConfig) {
-          this.saveStorageEntry(setting.name, undefined);
-          if (setting.defaultKey) {
-            this.saveStorageEntry(`${setting.name}-key`, undefined);
-          }
-        }
-        await this.flushPendingStorageEntries();
-        await new Promise(resolve => setTimeout$1(resolve, 1000));
-        this.reloadPage();
-      });
-      for (const label of this.menuElem.querySelectorAll('.setting-range-datalist__label')) {
-        on(label, 'click', e => {
-          const value = e.target.value;
-          const name = e.target.parentNode.id.replace('snap-points-', '');
-          const inputElem = this.menuElem.querySelector(`${getSettingQuerySelector(name)}-range`);
-          inputElem.value = value;
-          inputElem.dispatchEvent(new Event('change', {
-            bubbles: true
-          }));
-        });
-      }
-      for (const section of this.menuElem.querySelectorAll('.ytpa-section')) {
-        on(section, 'click', async () => {
-          const name = section.getAttribute('data-name');
-          const value = !this[name];
-          this.set(name, value);
-          if (!value) {
-            section.classList.remove('is-collapsed');
-          }
-          const sectionContent = section.nextElementSibling;
-          sectionContent.style.opacity = '';
-          let startHeight = value ? sectionContent.clientHeight ?? 0 : 0;
-          let endHeight = value ? 0 : sectionContent.clientHeight ?? 0;
-          sectionContent.style.opacity = '';
-          sectionContent.style.height = `${startHeight}px`;
-          sectionContent.style.marginBottom = value ? '0' : '-5px';
-          sectionContent.style.paddingBottom = value ? '5px' : '0';
-          sectionContent.style.overflow = 'hidden';
-          sectionContent.style.position = 'relative';
-          await new Promise(resolve => setTimeout$1(resolve, 1));
-          section.classList.add('is-collapsed-transition');
-          sectionContent.style.transition = 'height .4s ease-in-out, margin-bottom .4s ease-in-out, padding-bottom .4s ease-in-out';
-          sectionContent.style.height = `${endHeight}px`;
-          sectionContent.style.marginBottom = value ? '-5px' : '0';
-          sectionContent.style.paddingBottom = value ? '0' : '5px';
-          await new Promise(resolve => setTimeout$1(resolve, 400));
-          section.classList.remove('is-collapsed-transition');
-          sectionContent.style.transition = '';
-          sectionContent.style.height = '';
-          sectionContent.style.marginBottom = '';
-          sectionContent.style.paddingBottom = '';
-          sectionContent.style.overflow = '';
-          sectionContent.style.position = '';
-          if (value) {
-            section.classList.add('is-collapsed');
-          }
-        });
-      }
-      on(this.menuElem, 'mousemove click dblclick contextmenu touchstart touchmove touchend', e => {
-        e.stopPropagation();
-      });
-      on(this.menuElem, 'contextmenu', e => {
-        e.preventDefault();
-      });
-      this.menuElemParent.prepend(this.menuElem);
-      this.bezelElem = this.createBezelElem();
-      this.bezelTextElem = this.bezelElem.querySelector('text');
-      this.menuElemParent.prepend(this.bezelElem);
-      for (const setting of SettingsConfig) {
-        const settingElem = this.menuElem.querySelector(getSettingQuerySelector(setting.name));
-        if (!settingElem) continue;
-        const keyElem = settingElem.querySelector('.ytpa-menuitem-key');
-        if (keyElem) {
-          on(keyElem, 'click', e => {
-            e.stopPropagation();
-            e.preventDefault();
-          });
-          on(keyElem, 'focus', () => {
-            const range = document.createRange();
-            range.selectNodeContents(keyElem);
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(range);
-          });
-          on(keyElem, 'keydown keyup keypress', e => {
-            var _e$key;
-            e.stopPropagation();
-            e.preventDefault();
-            keyElem.blur();
-            const key = e.key.length === 1 ? (_e$key = e.key) === null || _e$key === void 0 ? void 0 : _e$key.toUpperCase() : ' ';
-            if (keyElem.textContent === key) return;
-            keyElem.textContent = key;
-            this.setKey(setting.name, key);
-          });
-          on(keyElem, 'blur', () => {
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-          });
-        }
-        if (setting.type === 'list') {
-          const inputElem = this.menuElem.querySelector(`${getSettingQuerySelector(setting.name)}-range`);
-          const valueElem = this.menuElem.querySelector(`${getSettingQuerySelector(setting.name)}-value`);
-          const manualInputElem = this.menuElem.querySelector(`${getSettingQuerySelector(setting.name)}-manualinput`);
-          if (manualInputElem) {
-            on(manualInputElem, 'keydown keyup keypress', e => {
-              e.stopPropagation();
-            });
-            const onChange = () => {
-              if (inputElem.value === manualInputElem.value) return;
-              inputElem.value = manualInputElem.value;
-              inputElem.dispatchEvent(new Event('change'));
-            };
-            on(manualInputElem, 'change', onChange);
-            on(manualInputElem, 'blur', onChange);
-            on(manualInputElem, 'keypress', e => {
-              if (e.key !== 'Enter') return;
-              manualInputElem.blur();
-            });
-          }
-          on(inputElem, 'change mousemove dblclick contextmenu touchmove', async e => {
-            if (e.type === 'mousemove' && e.buttons === 0) return;
-            let value = parseFloat(inputElem.value);
-            if (e.type === 'dblclick' || e.type === 'contextmenu') {
-              value = SettingsConfig.find(s => s.name === setting.name).default;
-              if (setting.valuePoints) {
-                value = setting.valuePoints.indexOf(value);
-              }
-            } else if (inputElem.value === inputElem.getAttribute('data-previous-value')) {
-              return;
-            }
-            inputElem.value = value;
-            inputElem.setAttribute('data-previous-value', value);
-            if (manualInputElem) {
-              manualInputElem.value = inputElem.value;
-            }
-            if (setting.valuePoints) {
-              value = setting.valuePoints[value];
-            }
-            if (this[setting.name] === value) return;
-            this.set(setting.name, value);
-            valueElem.textContent = this.getSettingListDisplayText(setting);
-            if (setting.name === 'theme') {
-              this.ambientlight.theming.updateTheme(true);
-              return;
-            }
-            if (!this.advancedSettings) {
-              if (setting.name === 'blur2') {
-                const edgeValue = value <= 5 ? 2 : value >= 42.5 ? 17 : value / 2.5;
-                const edgeSetting = SettingsConfig.find(setting => setting.name === 'edge');
-                const edgeInputElem = this.menuElem.querySelector(`#setting-${edgeSetting.name}-range`);
-                edgeInputElem.value = edgeValue;
-                edgeInputElem.dispatchEvent(new Event('change', {
-                  bubbles: true
-                }));
-              }
-            }
-            if (['horizontalBarsClipPercentage', 'verticalBarsClipPercentage'].some(name => name === setting.name)) {
-              if (!inputElem.dontResetControllerSetting) {
-                const controllerSetting = {
-                  horizontalBarsClipPercentage: 'detectHorizontalBarSizeEnabled',
-                  verticalBarsClipPercentage: 'detectVerticalBarSizeEnabled'
-                }[setting.name];
-                if (this[controllerSetting]) {
-                  const controllerInput = this.menuElem.querySelector(`#setting-${controllerSetting}`);
-                  controllerInput.dontResetControlledSetting = true;
-                  controllerInput.click();
-                  return;
-                }
-              } else {
-                inputElem.dontResetControllerSetting = false;
-              }
-              this.updateVisibility();
-              this.ambientlight.barDetection.reset();
-              if (this.enabled && this.webGL) {
-                this.ambientlight.buffersCleared = true;
-              }
-            }
-            if ((this.detectHorizontalBarSizeEnabled || this.detectVerticalBarSizeEnabled) && ['detectColoredHorizontalBarSizeEnabled', 'barSizeDetectionAverageHistorySize', 'detectHorizontalBarSizeOffsetPercentage', 'barSizeDetectionAllowedElementsPercentage', 'barSizeDetectionAllowedUnevenBarsPercentage'].includes(setting.name)) {
-              this.ambientlight.barDetection.reset();
-              if (this.enabled && this.webGL) {
-                this.ambientlight.buffersCleared = true;
-              }
-            }
-            if (['headerShadowSize', 'headerShadowOpacity', 'headerFillOpacity', 'headerImagesOpacity', 'surroundingContentShadowSize', 'surroundingContentShadowOpacity', 'surroundingContentFillOpacity', 'surroundingContentImagesOpacity', 'pageBackgroundGreyness', 'videoDebandingStrength', 'debandingStrength', 'debandingBlendMode', 'videoShadowSize', 'videoShadowOpacity'].some(name => name === setting.name) || setting.name.startsWith('videoScale.')) {
-              this.ambientlight.updateStyles();
-            }
-            if (['frameFading'].some(name => name === setting.name)) {
-              if (value > 0) {
-                if (this['framerateLimit'] !== 30) {
-                  this.set('framerateLimit', 30, true);
-                }
-                if (this['frameBlending']) {
-                  this.set('frameBlending', false, true);
-                }
-              } else {
-                const defaultValue = SettingsConfig.find(s => s.name === 'framerateLimit').default;
-                if (this['framerateLimit'] !== defaultValue) {
-                  this.set('framerateLimit', defaultValue, true);
-                }
-              }
-              await this.updateProjectorWebGLCtx();
-              this.updateVisibility();
-            }
-            if (['flickerReduction'].some(name => name === setting.name)) {
-              await this.updateBufferProjectorWebGLCtx();
-              this.ambientlight.buffersCleared = true;
-            }
-            if (['framerateLimit'].some(name => name === setting.name)) {
-              if (this['frameBlending']) {
-                this.set('frameBlending', false, true);
-              }
-              this.resetFrameFading();
-              this.updateVisibility();
-            }
-            if (setting.name === 'vibrance' || setting.name === 'spread' || setting.name === 'edge') {
-              this.ambientlight.canvassesInvalidated = true;
-            }
-            if (setting.name === 'spread' || setting.name === 'blur2') {
-              var _this$ambientlight$ch;
-              if ((_this$ambientlight$ch = this.ambientlight.chromiumBugVideoJitterWorkaround) !== null && _this$ambientlight$ch !== void 0 && _this$ambientlight$ch.update) this.ambientlight.chromiumBugVideoJitterWorkaround.update();
-            }
-            if (setting.name === 'vibrance') {
-              try {
-                if (!(await this.ambientlight.projector.updateVibrance())) return;
-                this.setWarning('');
-              } catch (ex) {
-                this.ambientlight.projector.setWebGLWarning('change');
-                throw ex;
-              }
-            }
-            if (['frameSync', 'headerShadowSize', 'headerShadowOpacity', 'surroundingContentShadowSize', 'surroundingContentShadowOpacity', 'videoShadowSize'].some(name => name === setting.name)) {
-              this.updateVisibility();
-            }
-            this.ambientlight.sizesChanged = true;
-            await this.ambientlight.optionalFrame(true);
-          });
-        } else if (setting.type === 'checkbox') {
-          on(settingElem, 'dblclick contextmenu click', async e => {
-            if (setting.disabled) {
-              e.stopPropagation();
-              e.preventDefault();
-              return;
-            }
-            let value = !this[setting.name];
-            if (e.type === 'dblclick' || e.type === 'contextmenu') {
-              value = SettingsConfig.find(s => s.name === setting.name).default;
-              if (value === this[setting.name]) return;
-            }
-            if (['energySaver', 'videoOverlayEnabled', 'frameBlending', 'fixedPosition', 'showFPS', 'showFrametimes', 'showResolutions', 'showBarDetectionStats', 'chromiumDirectVideoOverlayWorkaround', 'chromiumBugVideoJitterWorkaround', 'surroundingContentTextAndBtnOnly', 'headerTransparentEnabled', 'horizontalBarsClipPercentageReset', 'detectHorizontalBarSizeEnabled', 'detectColoredHorizontalBarSizeEnabled', 'detectVerticalBarSizeEnabled', 'detectVideoFillScaleEnabled', 'directionTopEnabled', 'directionRightEnabled', 'directionBottomEnabled', 'directionLeftEnabled', 'advancedSettings', 'relatedScrollbar', 'hideScrollbar', 'immersiveTheaterView', 'webGL', 'layoutPerformanceImprovements', 'prioritizePageLoadSpeed', 'enableInPictureInPicture', 'enableInEmbed', 'enableInVRVideos'].some(name => name === setting.name)) {
-              if (setting.name !== 'webGL') this.set(setting.name, value);
-              this.menuElem.querySelector(getSettingQuerySelector(setting.name)).setAttribute('aria-checked', value);
-            }
-            if (['chromiumBugVideoJitterWorkaround'].some(name => name === setting.name)) {
-              this.ambientlight.applyChromiumBugVideoJitterWorkaround();
-            }
-            if (['chromiumDirectVideoOverlayWorkaround'].some(name => name === setting.name)) {
-              this.ambientlight.applyChromiumBugDirectVideoOverlayWorkaround();
-            }
-            if (['detectVideoFillScaleEnabled'].some(name => name === setting.name)) {
-              this.displayBezel(setting.key, !value);
-            }
-            if (['detectHorizontalBarSizeEnabled', 'detectVerticalBarSizeEnabled'].some(name => name === setting.name)) {
-              this.displayBezel(setting.key, !value);
-              if (!settingElem.dontResetControlledSetting) {
-                const controlledSettingName = {
-                  detectHorizontalBarSizeEnabled: 'horizontalBarsClipPercentage',
-                  detectVerticalBarSizeEnabled: 'verticalBarsClipPercentage'
-                }[setting.name];
-                const percentageSetting = SettingsConfig.find(setting => setting.name === controlledSettingName);
-                const percentageInputElem = this.menuElem.querySelector(`#setting-${percentageSetting.name}-range`);
-                if (percentageInputElem.value != percentageSetting.default) {
-                  percentageInputElem.dontResetControllerSetting = true;
-                  percentageInputElem.value = percentageSetting.default;
-                  percentageInputElem.dispatchEvent(new Event('change', {
-                    bubbles: true
-                  }));
-                  return;
-                }
-              } else {
-                settingElem.dontResetControlledSetting = false;
-              }
-            }
-            if (setting.name === 'enabled') {
-              this.ambientlight.toggleEnabled(value);
-            }
-            if (setting.name === 'layoutPerformanceImprovements' && this.enabled) {
-              this.ambientlight.updateLayoutPerformanceImprovements();
-            }
-            const html = document.documentElement;
-            if (setting.name === 'relatedScrollbar' && this.enabled) {
-              if (value) html.setAttribute('data-ambientlight-related-scrollbar', true);else html.removeAttribute('data-ambientlight-related-scrollbar');
-            }
-            if (setting.name === 'hideScrollbar' && this.enabled) {
-              if (value) html.setAttribute('data-ambientlight-hide-scrollbar', true);else html.removeAttribute('data-ambientlight-hide-scrollbar');
-              this.ambientlight.updateVideoPlayerSize();
-            }
-            if (setting.name === 'immersiveTheaterView' && this.enabled) {
-              await this.ambientlight.updateImmersiveMode();
-            }
-            if (setting.name === 'frameBlending') {
-              if (value) {
-                if (this['framerateLimit'] !== 0) {
-                  this.set('framerateLimit', 0, true);
-                }
-                this.resetFrameFading();
-              } else {
-                const defaultValue = SettingsConfig.find(s => s.name === 'framerateLimit').default;
-                if (this['framerateLimit'] !== defaultValue) {
-                  this.set('framerateLimit', defaultValue, true);
-                }
-              }
-              this.ambientlight.sizesChanged = true;
-              this.updateVisibility();
-            }
-            if (['energySaver'].includes(setting.name)) {
-              if (value) {
-                this.ambientlight.calculateAverageVideoFramesDifference();
-              } else {
-                this.ambientlight.resetAverageVideoFramesDifference();
-              }
-            }
-            if (['videoOverlayEnabled', 'detectVideoFillScaleEnabled', 'directionTopEnabled', 'directionRightEnabled', 'directionBottomEnabled', 'directionLeftEnabled'].includes(setting.name)) {
-              this.updateVisibility();
-              this.ambientlight.sizesChanged = true;
-            }
-            if (['detectHorizontalBarSizeEnabled', 'detectVerticalBarSizeEnabled', 'detectColoredHorizontalBarSizeEnabled'].some(name => name === setting.name)) {
-              this.ambientlight.barDetection.reset();
-              if (this.enabled && this.webGL) {
-                this.ambientlight.buffersCleared = true;
-              }
-              this.ambientlight.sizesChanged = true;
-              this.updateVisibility();
-            }
-            if (setting.name === 'advancedSettings') {
-              if (value) {
-                this.menuElem.classList.add('ytpa-ambientlight-settings-menu--advanced');
-              } else {
-                this.menuElem.classList.remove('ytpa-ambientlight-settings-menu--advanced');
-              }
-              this.updateVisibility();
-            }
-            if (['showFPS', 'showFrametimes', 'showResolutions', 'showBarDetectionStats', 'detectHorizontalBarSizeEnabled', 'detectVerticalBarSizeEnabled'].some(name => name === setting.name)) {
-              if (value) {
-                this.ambientlight.stats.update();
-              } else {
-                this.ambientlight.stats.hide(true);
-              }
-            }
-            if (['surroundingContentTextAndBtnOnly', 'fixedPosition'].some(name => name === setting.name)) {
-              this.ambientlight.updateStyles();
-              await this.ambientlight.optionalFrame(true);
-              return;
-            }
-            if (setting.name === 'webGL') {
-              this.saveStorageEntry('webGL', value);
-              await this.flushPendingStorageEntries();
-              await new Promise(resolve => setTimeout$1(resolve, 1000));
-              this.reloadPage();
-              return;
-            }
-            this.ambientlight.sizesInvalidated = true;
-            await this.ambientlight.optionalFrame(true);
-          });
-        }
-      }
-      this.updateVisibility();
-      on(document, 'visibilitychange', this.handleDocumentVisibilityChange, false);
-    }
-    createBezelElem() {
-      const elem = document.createElement('div');
-      elem.className = 'ytal-bezel ytp-bezel ytal-bezel--no-animation';
-      elem.setAttribute('role', 'status');
-      const iconElem = document.createElement('div');
-      iconElem.className = 'ytp-bezel-icon';
-      const xmlns = 'http://www.w3.org/2000/svg';
-      const svgElem = document.createElementNS(xmlns, 'svg');
-      svgElem.setAttributeNS(null, 'height', '100%');
-      svgElem.setAttributeNS(null, 'width', '100%');
-      svgElem.setAttributeNS(null, 'version', '1.1');
-      svgElem.setAttributeNS(null, 'viewBox', '0 0 36 36');
-      const textElem = document.createElementNS(xmlns, 'text');
-      textElem.setAttributeNS(null, 'class', 'ytp-svg-fill');
-      textElem.setAttributeNS(null, 'x', '50%');
-      textElem.setAttributeNS(null, 'y', '59%');
-      textElem.setAttributeNS(null, 'dominant-baseline', 'middle');
-      textElem.setAttributeNS(null, 'text-anchor', 'middle');
-      svgElem.appendChild(textElem);
-      iconElem.appendChild(svgElem);
-      elem.appendChild(iconElem);
-      return elem;
-    }
-    createMenuButton() {
-      const elem = document.createElement('button');
-      elem.className = 'ytp-button ytp-ambientlight-settings-button is-loading';
-      elem.setAttribute('aria-owns', 'ytp-id-190');
-      const xmlns = 'http://www.w3.org/2000/svg';
-      const is2020PlayerUI = !!document.querySelector('.ytp-settings-button svg[viewBox="0 0 36 36"]');
-      const is2025PlayerUI = !!document.querySelector('.ytp-settings-button svg[viewBox="0 0 24 24"]');
-      if (!is2020PlayerUI && !is2025PlayerUI) {
-        var _document$querySelect;
-        const error = new AmbientlightError('Updated player (controls) UI');
-        const settingsMenuBtnParentSelector = ['.html5-video-player .ytp-right-controls', '.html5-video-player .ytp-chrome-controls > *:last-child'].join(', ');
-        error.details = {
-          controlsHTML: (_document$querySelect = document.querySelector(settingsMenuBtnParentSelector)) === null || _document$querySelect === void 0 ? void 0 : _document$querySelect.outerHTML
-        };
-        SentryReporter.captureException(error);
-      }
-      const svgElem = document.createElementNS(xmlns, 'svg');
-      svgElem.setAttributeNS(null, 'viewBox', is2025PlayerUI ? '0 0 24 24' : '0 0 36 36');
-      svgElem.setAttributeNS(null, 'height', is2025PlayerUI ? '24' : '100%');
-      svgElem.setAttributeNS(null, 'width', is2025PlayerUI ? '24' : '100%');
-      if (is2025PlayerUI) {
-        svgElem.setAttributeNS(null, 'version', '1.1');
-      } else {
-        svgElem.setAttributeNS(null, 'fill', 'none');
-      }
-      if (!is2025PlayerUI) {
-        const useElem = document.createElementNS(xmlns, 'use');
-        useElem.setAttributeNS(null, 'class', 'ytp-svg-shadow');
-        useElem.setAttributeNS(null, 'href', '#ytp-ambientlight-btn-icon');
-        svgElem.appendChild(useElem);
-      }
-      const pathElem = document.createElementNS(xmlns, 'path');
-      pathElem.setAttributeNS(null, 'id', 'ytp-ambientlight-btn-icon');
-      pathElem.setAttributeNS(null, 'fill', '#fff');
-      pathElem.setAttributeNS(null, 'd', is2025PlayerUI ? 'M12.84 1H11.15C10.72 .99 10.30 1.14 9.95 1.40C9.60 1.66 9.35 2.02 9.23 2.44L9.19 2.61C9.11 3.00 8.96 3.38 8.73 3.71C8.51 4.04 8.22 4.33 7.89 4.55L7.75 4.64C7.37 4.85 6.96 4.98 6.53 5.02C6.11 5.06 5.68 5.01 5.27 4.87C4.86 4.73 4.42 4.73 4.00 4.86C3.59 5.00 3.23 5.26 2.99 5.62L2.89 5.77L2.05 7.23C1.82 7.63 1.73 8.10 1.81 8.55C1.88 9.01 2.12 9.43 2.47 9.73L2.58 9.84C3.15 10.39 3.50 11.15 3.50 12L3.49 12.16C3.47 12.56 3.37 12.95 3.19 13.31C3.01 13.67 2.77 13.99 2.47 14.26C2.12 14.56 1.88 14.98 1.81 15.43C1.73 15.89 1.82 16.36 2.05 16.76L2.89 18.22L2.99 18.37C3.24 18.73 3.59 18.99 4.01 19.13C4.42 19.26 4.86 19.26 5.27 19.12L5.42 19.07C5.81 18.96 6.21 18.93 6.61 18.98C7.01 19.03 7.40 19.15 7.75 19.36L7.89 19.44C8.22 19.66 8.51 19.95 8.73 20.28C8.96 20.61 9.11 20.99 9.19 21.38C9.28 21.84 9.52 22.24 9.88 22.54C10.24 22.83 10.69 23.00 11.15 23H12.84C13.30 23.00 13.75 22.83 14.11 22.54C14.47 22.24 14.71 21.84 14.80 21.38C14.89 20.96 15.06 20.56 15.31 20.21C15.55 19.86 15.88 19.57 16.25 19.36L16.39 19.28C16.75 19.10 17.14 18.99 17.54 18.96C17.94 18.94 18.34 18.99 18.72 19.12L18.89 19.17C19.31 19.27 19.75 19.24 20.15 19.07C20.55 18.90 20.88 18.60 21.10 18.23L21.95 16.76C22.18 16.36 22.26 15.89 22.19 15.43C22.11 14.98 21.88 14.56 21.53 14.26C21.23 13.99 20.98 13.67 20.80 13.31C20.63 12.95 20.52 12.56 20.50 12.16L20.50 12C20.50 11.57 20.59 11.14 20.77 10.75C20.94 10.36 21.20 10.01 21.53 9.73C21.88 9.43 22.11 9.01 22.19 8.55C22.26 8.10 22.18 7.63 21.95 7.23L21.10 5.76C20.88 5.39 20.55 5.09 20.15 4.92C19.76 4.75 19.31 4.72 18.89 4.82L18.72 4.87C18.34 5.00 17.94 5.05 17.54 5.03C17.14 5.00 16.75 4.89 16.4 4.71L16.25 4.63C15.88 4.42 15.56 4.13 15.31 3.78C15.06 3.43 14.89 3.03 14.80 2.61C14.71 2.15 14.47 1.74 14.11 1.45C13.75 1.16 13.30 .99 12.84 1ZM11.15 3H12.84C12.98 3.70 13.26 4.36 13.68 4.94C14.09 5.52 14.63 6.01 15.25 6.37C15.87 6.72 16.55 6.94 17.26 7.01C17.97 7.08 18.69 6.99 19.37 6.76L20.21 8.23C19.67 8.69 19.24 9.27 18.94 9.92C18.65 10.57 18.50 11.28 18.5 12C18.50 12.71 18.65 13.42 18.95 14.07C19.24 14.72 19.67 15.29 20.21 15.76L19.37 17.23C18.69 16.99 17.97 16.91 17.26 16.98C16.55 17.05 15.86 17.27 15.25 17.63C14.63 17.98 14.09 18.47 13.68 19.05C13.26 19.63 12.98 20.29 12.84 21H11.15C11.01 20.29 10.73 19.63 10.31 19.05C9.90 18.47 9.36 17.98 8.75 17.62C8.13 17.27 7.44 17.05 6.73 16.98C6.02 16.91 5.30 16.99 4.62 17.23L3.78 15.76C4.32 15.29 4.75 14.71 5.05 14.06C5.34 13.41 5.49 12.71 5.5 12C5.50 11.28 5.34 10.57 5.05 9.92C4.75 9.27 4.32 8.69 3.78 8.23L4.62 6.76C5.30 7.00 6.02 7.08 6.73 7.01C7.44 6.94 8.13 6.72 8.75 6.37C9.36 6.01 9.90 5.52 10.31 4.94C10.73 4.36 11.01 3.70 11.15 3ZM12.00 8C10.94 8 9.92 8.42 9.17 9.17C8.42 9.92 8.00 10.93 8.00 12C8.00 13.06 8.42 14.07 9.17 14.82C9.92 15.57 10.94 16 12.00 16C13.06 16 14.08 15.57 14.83 14.82C15.58 14.07 16.00 13.06 16.00 12C16.00 10.93 15.58 9.92 14.83 9.17C14.08 8.42 13.06 8 12.00 8ZM12.00 10H12L12.20 10.01C12.69 10.06 13.15 10.29 13.48 10.65C13.81 11.02 14.00 11.50 14 12L13.99 12.20C13.95 12.58 13.80 12.95 13.55 13.25C13.31 13.55 12.98 13.78 12.62 13.90C12.25 14.02 11.85 14.03 11.48 13.93C11.11 13.83 10.77 13.62 10.51 13.34C10.25 13.05 10.08 12.69 10.02 12.31C9.96 11.93 10.01 11.54 10.17 11.18C10.32 10.83 10.58 10.53 10.91 10.32C11.23 10.11 11.61 10.00 12 10' : 'm 23.94,18.78 c .03,-0.25 .05,-0.51 .05,-0.78 0,-0.27 -0.02,-0.52 -0.05,-0.78 l 1.68,-1.32 c .15,-0.12 .19,-0.33 .09,-0.51 l -1.6,-2.76 c -0.09,-0.17 -0.31,-0.24 -0.48,-0.17 l -1.99,.8 c -0.41,-0.32 -0.86,-0.58 -1.35,-0.78 l -0.30,-2.12 c -0.02,-0.19 -0.19,-0.33 -0.39,-0.33 l -3.2,0 c -0.2,0 -0.36,.14 -0.39,.33 l -0.30,2.12 c -0.48,.2 -0.93,.47 -1.35,.78 l -1.99,-0.8 c -0.18,-0.07 -0.39,0 -0.48,.17 l -1.6,2.76 c -0.10,.17 -0.05,.39 .09,.51 l 1.68,1.32 c -0.03,.25 -0.05,.52 -0.05,.78 0,.26 .02,.52 .05,.78 l -1.68,1.32 c -0.15,.12 -0.19,.33 -0.09,.51 l 1.6,2.76 c .09,.17 .31,.24 .48,.17 l 1.99,-0.8 c .41,.32 .86,.58 1.35,.78 l .30,2.12 c .02,.19 .19,.33 .39,.33 l 3.2,0 c .2,0 .36,-0.14 .39,-0.33 l .30,-2.12 c .48,-0.2 .93,-0.47 1.35,-0.78 l 1.99,.8 c .18,.07 .39,0 .48,-0.17 l 1.6,-2.76 c .09,-0.17 .05,-0.39 -0.09,-0.51 l -1.68,-1.32 0,0 z m -5.94,2.01 c -1.54,0 -2.8,-1.25 -2.8,-2.8 0,-1.54 1.25,-2.8 2.8,-2.8 1.54,0 2.8,1.25 2.8,2.8 0,1.54 -1.25,2.8 -2.8,2.8 l 0,0 z');
-      svgElem.appendChild(pathElem);
-      elem.appendChild(svgElem);
-      return elem;
+    set(name, value, dontSave = true, dontDispatch = true) {
+      if (name === 'webGL' && value && !supportsWebGL()) value = false;
+      this[name] = value;
+      void dontSave;
+      void dontDispatch;
     }
     async updateBufferProjectorWebGLCtx() {
       var _this$ambientlight$pr, _this$ambientlight$pr2;
@@ -3628,7 +2672,6 @@ Click on the questionmark for more and updated information about these artifacts
         await new Promise(resolve => setTimeout$1(resolve, 0));
         if (!((_this$ambientlight$pr3 = this.ambientlight.projectorBuffer) !== null && _this$ambientlight$pr3 !== void 0 && (_this$ambientlight$pr4 = _this$ambientlight$pr3.ctx) !== null && _this$ambientlight$pr4 !== void 0 && _this$ambientlight$pr4.initCtx)) return;
         if (!(await this.ambientlight.projectorBuffer.ctx.initCtx(true))) return;
-        this.setWarning('');
       } catch (ex) {
         this.ambientlight.projectorBuffer.ctx.setWebGLWarning('change');
         throw ex;
@@ -3638,7 +2681,7 @@ Click on the questionmark for more and updated information about these artifacts
       var _SettingsConfig$find;
       const frameFadingDefaultValue = (_SettingsConfig$find = SettingsConfig.find(s => s.name === 'frameFading')) === null || _SettingsConfig$find === void 0 ? void 0 : _SettingsConfig$find.default;
       if (this['frameFading'] === frameFadingDefaultValue) return;
-      this.set('frameFading', frameFadingDefaultValue, true);
+      this.set('frameFading', frameFadingDefaultValue, true, true);
       this.updateProjectorWebGLCtx();
     }
     async updateProjectorWebGLCtx() {
@@ -3649,345 +2692,13 @@ Click on the questionmark for more and updated information about these artifacts
         await new Promise(resolve => setTimeout$1(resolve, 0));
         if (!((_this$ambientlight$pr6 = this.ambientlight.projector) !== null && _this$ambientlight$pr6 !== void 0 && _this$ambientlight$pr6.initCtx)) return;
         if (!(await this.ambientlight.projector.initCtx(true))) return;
-        this.setWarning('');
       } catch (ex) {
         this.ambientlight.projector.setWebGLWarning('change');
         throw ex;
       }
     }
-    reloadPage() {
-      var _this$ambientlight$vi;
-      const search = new URLSearchParams(location.search);
-      const time = Math.max(0, Math.floor(((_this$ambientlight$vi = this.ambientlight.videoElem) === null || _this$ambientlight$vi === void 0 ? void 0 : _this$ambientlight$vi.currentTime) || 0) - 2);
-      time ? search.set('t', time) : search.delete('t');
-      history.replaceState(null, null, `${location.pathname}?${search.toString()}`);
-      location.reload();
-    }
-    frameFadingValueToDuration(value) {
-      if (!value) return 'Off';
-      const frames = Math.pow(value, 2);
-      const seconds = frames / 30;
-      if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
-      return `${Math.round(seconds * 10) / 10} seconds`;
-    }
-    getSettingListDisplayText(setting) {
-      const value = this[setting.name];
-      if (setting.name === 'frameSync') {
-        return {
-          [FRAMESYNC_DECODEDFRAMES]: 'Decoded framerate',
-          [FRAMESYNC_DISPLAYFRAMES]: 'Display framerate',
-          [FRAMESYNC_VIDEOFRAMES]: 'Video framerate'
-        }[value];
-      }
-      if (setting.name === 'debandingBlendMode') {
-        return {
-          [DEBANDING_BLEND_MODE_LCD]: 'LCD',
-          [DEBANDING_BLEND_MODE_OLED]: 'OLED'
-        }[value];
-      }
-      if (setting.name === 'barSizeDetectionAverageHistorySize') {
-        return this.barSizeDetectionAverageHistorySize == 1 ? `1 frame` : `${value} frames`;
-      }
-      if (setting.name === 'framerateLimit') {
-        return this.framerateLimit == 0 ? 'max fps' : `${value} fps`;
-      }
-      if (setting.name === 'frameFading') {
-        return this.frameFadingValueToDuration(value);
-      }
-      if (setting.name === 'theme' || setting.name === 'enableInViews') {
-        const snapPoint = setting.snapPoints.find(point => point.value === value);
-        return (snapPoint === null || snapPoint === void 0 ? void 0 : snapPoint.hiddenLabel) || (snapPoint === null || snapPoint === void 0 ? void 0 : snapPoint.label);
-      }
-      return `${value}${setting.unit || '%'}`;
-    }
-    updateVisibility() {
-      for (const setting of this.controlledSettings) {
-        var _SettingsConfig$find2;
-        if (!SettingsConfig.find(settingConfig => settingConfig.name === setting.name)) continue;
-        const valueElem = this.menuElem.querySelector(`${getSettingQuerySelector(setting.name)}.ytp-menuitem, ${getSettingQuerySelector(setting.name)} .ytp-menuitem`);
-        const controlledByName = setting.controllers.find(name => this[name]);
-        const controlledByLabel = (_SettingsConfig$find2 = SettingsConfig.find(setting => setting.name === controlledByName && (this.advancedSettings || !setting.advanced))) === null || _SettingsConfig$find2 === void 0 ? void 0 : _SettingsConfig$find2.label;
-        if (controlledByLabel) {
-          valueElem.classList.add('is-controlled-by-setting');
-          valueElem.setAttribute('title', `Controlled by the "${controlledByLabel}" setting.\nManually adjusting this setting will turn off "${controlledByLabel}"`);
-        } else {
-          valueElem.classList.remove('is-controlled-by-setting');
-          valueElem.setAttribute('title', '');
-        }
-      }
-      const isMenuOpen = this.menuElem.classList.contains('is-visible');
-      for (const optionalGroup of this.optionalSettings) {
-        const optionalSettings = optionalGroup.names.map(name => this.menuElem.querySelector(getSettingQuerySelector(name))).filter(setting => setting);
-        const visible = optionalGroup.visible();
-        for (const optionalSetting of optionalSettings) {
-          if (!optionalSetting.animationTimeout && optionalSetting.style.display === (visible ? '' : 'none')) continue;
-          if (optionalSetting.animationTimeout) {
-            clearTimeout(optionalSetting.animationTimeout);
-          }
-          if (!isMenuOpen) {
-            optionalSetting.style.display = visible ? '' : 'none';
-          } else {
-            this.fadeSettingElement(optionalSetting, visible);
-          }
-        }
-      }
-    }
-    async fadeSettingElement(elem, visible) {
-      await new Promise(resolve => {
-        elem.style.display = elem.classList.contains('ytp-menuitem') ? 'flex' : 'block';
-        const height = elem.clientHeight ?? 0;
-        elem.style.marginBottom = visible ? `-${height}px` : '0px';
-        elem.style.transformOrigin = '0% 0%';
-        elem.style.transform = visible ? 'scaleY(0%)' : 'scaleY(100%)';
-        elem.animationTimeout = raf(() => {
-          elem.style.transition = 'transform .3s ease-in-out, margin-bottom .3s ease-in-out';
-          elem.style.willChange = 'transform';
-          elem.style.transform = visible ? 'scaleY(100%)' : 'scaleY(0%)';
-          elem.style.marginBottom = visible ? '0px' : `-${height}px`;
-          let timeout = setTimeout$1(() => {
-            timeout = undefined;
-            resolve();
-          }, 500);
-          elem.animationTimeout = setTimeout$1(() => {
-            elem.animationTimeout = undefined;
-            if (elem.style.transition === '') return;
-            elem.style.display = visible ? '' : 'none';
-            elem.style.transition = '';
-            elem.style.transformOrigin = '';
-            elem.style.transform = '';
-            elem.style.marginBottom = '';
-            elem.style.willChange = '';
-            if (timeout) clearTimeout(timeout);
-            resolve();
-          }, 300);
-        });
-      });
-    }
-    setKey(name, key) {
-      const setting = SettingsConfig.find(setting => setting.name === name) || {};
-      const clear = key === undefined;
-      if (clear) key = setting.defaultKey;
-      setting.key = key;
-      this.saveStorageEntry(`${setting.name}-key`, clear ? undefined : key);
-    }
-    set(name, value, updateUI, dontSave = false) {
-      var _SettingsConfig$find3;
-      const clear = value === undefined;
-      if (clear) value = (_SettingsConfig$find3 = SettingsConfig.find(setting => setting.name === name)) === null || _SettingsConfig$find3 === void 0 ? void 0 : _SettingsConfig$find3.defaultValue;
-      const changed = this[name] !== value;
-      this[name] = value;
-      if (name === 'blur') value = Math.round((value - 30) * 10) / 10;
-      if (name === 'bloom') value = Math.round((value - 7) * 10) / 10;
-      if (!dontSave && (clear || changed)) {
-        this.saveStorageEntry(name, clear ? undefined : value);
-      }
-      if (updateUI) {
-        this.updateUI(name);
-      }
-    }
-    updateUI(name) {
-      const setting = SettingsConfig.find(setting => setting.name === name) || {};
-      if (setting.type === 'checkbox') {
-        const checkboxInput = this.menuElem.querySelector(getSettingQuerySelector(name));
-        if (checkboxInput) {
-          checkboxInput.setAttribute('aria-checked', this[name] ? 'true' : 'false');
-        }
-      } else if (setting.type === 'list') {
-        const rangeInput = this.menuElem.querySelector(`${getSettingQuerySelector(name)}-range`);
-        if (rangeInput) {
-          rangeInput.value = this.getInputRangeValue(name);
-          rangeInput.setAttribute('data-previous-value', rangeInput.value);
-          this.menuElem.querySelector(`${getSettingQuerySelector(name)}-value`).textContent = this.getSettingListDisplayText(setting);
-          const manualInput = this.menuElem.querySelector(`${getSettingQuerySelector(name)}-manualinput`);
-          if (manualInput) {
-            manualInput.value = rangeInput.value;
-          }
-        }
-      }
-    }
-    getInputRangeValue(name) {
-      const setting = SettingsConfig.find(setting => setting.name === name) || {};
-      if (setting.valuePoints) {
-        return setting.valuePoints.indexOf(this[name]);
-      } else {
-        return this[name];
-      }
-    }
-    clickUI(name) {
-      this.menuElem.querySelector(getSettingQuerySelector(name)).click();
-    }
-    processStorageEntry(name, value) {
-      const setting = SettingsConfig.find(setting => setting.name === name) || {};
-      if (value == null) {
-        value = setting.default;
-      } else if (setting.type === 'checkbox' || setting.type === 'section') {
-        value = value === 'true' || value === true;
-      } else if (setting.type === 'list') {
-        value = parseFloat(value);
-        if (name === 'blur') value = Math.round((value + 30) * 10) / 10;
-        if (name === 'bloom') value = Math.round((value + 7) * 10) / 10;
-        if (name === 'frameSync' && value >= 50) {
-          value = {
-            50: FRAMESYNC_DECODEDFRAMES,
-            100: FRAMESYNC_DISPLAYFRAMES,
-            150: FRAMESYNC_VIDEOFRAMES
-          }[value];
-        }
-      }
-      return value;
-    }
-    saveStorageEntry(name, value) {
-      this.pendingStorageEntries[name] = value;
-      if (this.saveStorageEntryTimeout) clearTimeout(this.saveStorageEntryTimeout);
-      this.saveStorageEntryTimeout = setTimeout$1(function saveStorageEntryTimeout() {
-        delete this.saveStorageEntryTimeout;
-        this.flushPendingStorageEntries();
-      }.bind(this), 500);
-    }
-    async flushPendingStorageEntries() {
-      try {
-        if (this.saveStorageEntryTimeout) clearTimeout(this.saveStorageEntryTimeout);
-        const names = Object.keys(this.pendingStorageEntries);
-        for (const name of names) {
-          await storage.set(`setting-${name}`, this.pendingStorageEntries[name], true);
-          delete this.pendingStorageEntries[name];
-        }
-      } catch (ex) {
-        if (ex.message.includes('QuotaExceededError')) {
-          this.setWarning('The changes could not be saved because the settings have changed too often.\nWait a few seconds...');
-          return;
-        }
-        if (ex.message === 'uninstalled') {
-          this.setWarning('The changes could not be saved because the extension has been updated.\nRefresh the webpage to reload the updated extension.');
-          return;
-        }
-        if (ex.message !== 'An unexpected error occurred') SentryReporter.captureException(ex);
-        this.logStorageWarningOnce(`Failed to save settings ${JSON.stringify(this.pendingStorageEntries)}: ${ex.message}`);
-      }
-    }
-    logStorageWarningOnce(...args) {
-      if (this.loggedStorageWarning) return;
-      console.warn(...args);
-      this.loggedStorageWarning = true;
-    }
-    displayBezelForSetting(name) {
-      const key = SettingsConfig.find(setting => setting.name === name).key;
-      const strike = !this[name];
-      this.displayBezel(key, strike);
-    }
-    displayBezel(text, strike = false) {
-      if (this.onBezelElemAnimationEndTimeout) {
-        this.onBezelElemAnimationEnd();
-      }
-      this.bezelElem.classList.add('ytal-bezel--no-animation');
-      setTimeout$1(() => {
-        this.bezelElem.classList.toggle('ytal-bezel--strike', strike);
-        this.bezelTextElem.textContent = text;
-        on(this.bezelElem, 'animationend', this.onBezelElemAnimationEnd);
-        this.onBezelElemAnimationEndTimeout = setTimeout$1(() => {
-          this.onBezelElemAnimationEndTimeout = undefined;
-          this.onBezelElemAnimationEnd();
-        }, 1000);
-        this.bezelElem.classList.remove('ytal-bezel--no-animation');
-      }, 1);
-    }
-    updateHdr() {
-      if (this.ambientlight.isHdr) {
-        this.menuElem.classList.add('ytpa-ambientlight-settings-menu--hdr');
-      } else {
-        this.menuElem.classList.remove('ytpa-ambientlight-settings-menu--hdr');
-      }
-    }
-    scrollToWarning() {
-      if (!this.warningElem.textContent || !this.scrollToWarningQueued) return;
-      this.scrollToWarningQueued = false;
-      this.menuElem.scrollTo({
-        behavior: 'smooth',
-        top: 0
-      });
-    }
   }
-  Settings.getStoredSettingsCached = async () => {
-    if (Settings.storedSettingsCached) {
-      return Settings.storedSettingsCached;
-    }
-    prepareSettingsConfigOnce();
-    const names = [];
-    for (const setting of SettingsConfig) {
-      names.push(`setting-${setting.name}`);
-      if (setting.defaultKey !== undefined) {
-        names.push(`setting-${setting.name}-key`);
-      }
-    }
-    names.push('setting-webGLCrash');
-    names.push('setting-webGLCrashVersion');
-    names.push('setting-surroundingContentImagesTransparency');
-    names.push('setting-blur');
-    names.push('setting-bloom');
-    names.push('setting-fadeOutEasing');
-    const warningTimeout = setTimeout$1(() => setWarning(`It is taking more than 5 seconds to load your previous settings.
-If this is your first warning and it does not disappear, then the extension might have updated. 
-You can reload the webpage to complete the update.
-
-But if this happens frequently, here are some possible causes:
-- Another extension is blocking code execution on this webpage for a long duration.
-  Disable other extensions temporarely to find out which one it is.
-- If your computer is very slow or frequently freezing in other applications as well,
-  there could be a problem with your hardware, likely the memory (DDR).`), 5000);
-    try {
-      Settings.storedSettingsCached = (await storage.get(names, true)) || {};
-    } catch (ex) {
-      clearTimeout(warningTimeout);
-      throw ex;
-    }
-    clearTimeout(warningTimeout);
-    setWarning();
-    if (Settings.storedSettingsCached['setting-blur'] != null) {
-      const value = Math.round(Settings.storedSettingsCached['setting-blur'] + 30) * 10 / 10;
-      delete Settings.storedSettingsCached['setting-blur'];
-      await storage.set('setting-blur', undefined);
-      Settings.storedSettingsCached['setting-blur2'] = value;
-      await storage.set('setting-blur2', value);
-    }
-    if (Settings.storedSettingsCached['setting-bloom'] != null) {
-      const value = Math.round((Settings.storedSettingsCached['setting-bloom'] + 7) * 10) / 10;
-      delete Settings.storedSettingsCached['setting-bloom'];
-      await storage.set('setting-bloom', undefined);
-      Settings.storedSettingsCached['setting-spreadFadeStart'] = value;
-      await storage.set('setting-spreadFadeStart', value);
-    }
-    if (Settings.storedSettingsCached['setting-fadeOutEasing'] != null) {
-      Settings.storedSettingsCached['setting-spreadFadeCurve'] = Settings.storedSettingsCached['setting-fadeOutEasing'];
-      delete Settings.storedSettingsCached['setting-fadeOutEasing'];
-      await storage.set('setting-fadeOutEasing', undefined);
-    }
-    if (Settings.storedSettingsCached['setting-frameFading'] != null) {
-      const value = Settings.storedSettingsCached['setting-frameFading'];
-      const max = SettingsConfig.find(setting => setting.name === 'frameFading').max;
-      if (value > max) {
-        const newValue = Math.min(max, Math.round(Math.sqrt(value) * 50) / 50);
-        Settings.storedSettingsCached['setting-frameFading'] = newValue;
-        await storage.set('setting-frameFading', newValue);
-      }
-    }
-    const webGLEnabled = Settings.storedSettingsCached['setting-webGL'] === true || Settings.storedSettingsCached['setting-webGL'] == null && supportsWebGL();
-    if (webGLEnabled) {
-      if (!supportsWebGL()) {
-        Settings.storedSettingsCached['setting-webGL'] = null;
-        SettingsConfig.find(setting => setting.name === 'spread').max = 200;
-      } else {
-        SettingsConfig.find(setting => setting.name === 'saturation').advanced = true;
-      }
-    } else {
-      SettingsConfig.find(setting => setting.name === 'spread').max = 200;
-      for (const settingName of WebGLOnlySettings) {
-        if (Settings.storedSettingsCached[`setting-${settingName}`] !== undefined) delete Settings.storedSettingsCached[`setting-${settingName}`];
-      }
-      if (Settings.storedSettingsCached['setting-spread'] > 200) Settings.storedSettingsCached['setting-spread'] = 200;
-    }
-    return Settings.storedSettingsCached;
-  };
-
+  Settings.getStoredSettingsCached = async () => ({});
   const WIDTH = 512;
   const HEIGHT = 512;
   class ProjectorShadow {
@@ -5960,850 +4671,33 @@ But if this happens frequently, here are some possible causes:
   const THEME_DARK = 1;
   class Theming {
     constructor(ambientlight) {
-      this.prefCookieToTheme = async cookieValue => {
-        var _URLSearchParams;
-        if (!cookieValue) {
-          var _await$getCookie;
-          cookieValue = ((_await$getCookie = await getCookie('PREF')) === null || _await$getCookie === void 0 ? void 0 : _await$getCookie.value) || '';
-        }
-        let f6 = ((_URLSearchParams = new URLSearchParams(cookieValue)) === null || _URLSearchParams === void 0 ? void 0 : _URLSearchParams.get('f6')) || null;
-        if (f6 != null && /^[A-Fa-f0-9]+$/.test(f6)) {
-          f6 = parseInt(f6, 16);
-        }
-        f6 = f6 || 0;
-        if (f6 & 1 << 165 % 31) return THEME_DARK;
-        if (f6 & 1 << 174 % 31) return THEME_LIGHT;
-        if (matchMedia('(prefers-color-scheme: dark)').matches) return THEME_DARK;
-        return THEME_LIGHT;
-      };
-      this.isDarkTheme = () => document.documentElement.getAttribute('dark') != null;
-      this.shouldBeDarkTheme = enabledAndVisible => {
-        const enabled = enabledAndVisible === undefined ? !this.settings.enabled || this.ambientlight.isHidden : !enabledAndVisible;
-        const toTheme = enabled || this.settings.theme === THEME_DEFAULT ? this.youtubeTheme : this.settings.theme;
-        return toTheme === THEME_DARK;
-      };
-      this.shouldToggleTheme = () => {
-        const toDark = this.shouldBeDarkTheme();
-        return !(this.isDarkTheme() === toDark || toDark && !isWatchPageUrl());
-      };
-      this.updateTheme = wrapErrorHandler(async function updateTheme(fromSettings = false) {
-        if (this.updatingTheme || !fromSettings && this.settings.theme === THEME_DEFAULT || !this.shouldToggleTheme()) return;
-        this.updatingTheme = true;
-        if (this.themeToggleFailed !== false) {
-          const lastFailedThemeToggle = await new Promise(async (resolve, reject) => {
-            try {
-              let timeout = setTimeout(() => {
-                timeout = undefined;
-                resolve();
-              }, 5000);
-              const result = await storage.get('last-failed-theme-toggle');
-              if (!timeout) return;
-              clearTimeout(timeout);
-              resolve(result);
-            } catch (ex) {
-              reject(ex);
-            }
-          });
-          if (lastFailedThemeToggle) {
-            const now = new Date().getTime();
-            const withinThresshold = now - 10000 < lastFailedThemeToggle;
-            if (withinThresshold) {
-              this.settings.setWarning(`Because the previous attempt failed and to prevent repeated page refreshes we temporarily disabled the automatic toggle to the ${this.isDarkTheme() ? 'light' : 'dark'} appearance for 10 seconds.\n\nSet the "Appearance (theme)" setting to "Default" to disable the automatic appearance toggle permanently if it keeps on failing.\n(And let me know via the feedback form that it failed so that I can fix it in the next version of the extension)`);
-              this.updatingTheme = false;
-              return;
-            }
-            storage.set('last-failed-theme-toggle', undefined);
-          }
-          if (this.themeToggleFailed) {
-            this.settings.setWarning('');
-            this.themeToggleFailed = false;
-          }
-          if (!this.shouldToggleTheme()) {
-            this.updatingTheme = false;
-            return;
-          }
-        }
-        await this.toggleDarkTheme();
-        this.updatingTheme = false;
-      }.bind(this), true);
-      this.initLiveChat = () => {
-        this.initLiveChatSecondaryElem();
-        if (this.secondaryElem) return;
-        const observer = new MutationObserver(wrapErrorHandler(function initLiveChatMutation() {
-          this.initLiveChatSecondaryElem();
-          if (!this.secondaryElem) return;
-          observer.disconnect();
-        }.bind(this), true));
-        observer.observe(this.ambientlight.ytdAppElem, {
-          childList: true,
-          subtree: true
-        });
-      };
-      this.initLiveChatSecondaryElem = () => {
-        this.secondaryElem = document.querySelector('#secondary');
-        if (!this.secondaryElem) return;
-        this.initLiveChatElem();
-        const observer = new MutationObserver(wrapErrorHandler(this.initLiveChatElem));
-        observer.observe(this.secondaryElem, {
-          childList: true
-        });
-      };
-      this.initLiveChatElem = () => {
-        const liveChatElem = document.querySelector('ytd-app ytd-live-chat-frame');
-        if (!liveChatElem || this.liveChatElem === liveChatElem) return;
-        liveChatElem.dataset.ytalElem = 'live-chat';
-        this.liveChatElem = liveChatElem;
-        this.initLiveChatIframe();
-        const observer = new MutationObserver(wrapErrorHandler(this.initLiveChatIframe));
-        observer.observe(liveChatElem, {
-          childList: true
-        });
-      };
-      this.initLiveChatIframe = () => {
-        const iframeElem = document.querySelector('ytd-app ytd-live-chat-frame iframe');
-        if (!iframeElem || this.liveChatIframeElem === iframeElem) return;
-        this.liveChatIframeElem = iframeElem;
-        this.updateLiveChatTheme();
-        on(iframeElem, 'load', () => {
-          this.ambientlight.updateLayoutPerformanceImprovements();
-          this.updateLiveChatTheme();
-        });
-      };
-      this.updateLiveChatThemeThrottle = {};
-      this.updateLiveChatTheme = () => {
-        if (!this.liveChatElem || !this.liveChatIframeElem) this.initLiveChatElem();
-        if (!this.liveChatElem || !this.liveChatIframeElem) return;
-        if (this.updateLiveChatThemeThrottle.timeout) return;
-        const update = function updateLiveChatThemeUpdate() {
-          this.updateLiveChatThemeThrottle.updateTime = performance.now();
-          if (!this.ambientlight.isOnVideoPage) return;
-          const toDark = this.shouldBeDarkTheme();
-          injectedScript.postMessage('set-live-chat-theme', toDark);
-        }.bind(this);
-        if (this.updateLiveChatThemeThrottle.updateTime > performance.now() - 500) {
-          this.updateLiveChatThemeThrottle.timeout = setTimeout(() => {
-            update();
-            this.updateLiveChatThemeThrottle.timeout = undefined;
-          }, 500);
-        } else {
-          update();
-        }
-      };
       this.ambientlight = ambientlight;
       this.settings = ambientlight.settings;
+      this.liveChatIframe = null;
+      this.isDarkTheme = () => document.documentElement.getAttribute('dark') != null;
+      this.shouldBeDarkTheme = () => this.isDarkTheme();
+      this.updateTheme = () => {};
     }
-    initListeners() {
-      this.youtubeTheme = this.isDarkTheme() ? 1 : -1;
-      on(document, 'yt-action', async e => {
-        var _e$detail;
-        if (!this.settings.enabled) return;
-        const name = e === null || e === void 0 ? void 0 : (_e$detail = e.detail) === null || _e$detail === void 0 ? void 0 : _e$detail.actionName;
-        if (name === 'yt-signal-action-toggle-dark-theme-off') {
-          this.youtubeTheme = await this.prefCookieToTheme();
-          this.updateTheme();
-        } else if (name === 'yt-signal-action-toggle-dark-theme-on') {
-          this.youtubeTheme = await this.prefCookieToTheme();
-          this.updateTheme();
-        } else if (name === 'yt-signal-action-toggle-dark-theme-device') {
-          this.youtubeTheme = await this.prefCookieToTheme();
-          this.updateTheme();
-        } else if (name === 'yt-forward-redux-action-to-live-chat-iframe') {
-          requestIdleCallback(function forwardReduxActionToLiveChatIframe() {
-            var _e$detail$args, _e$detail$args$;
-            if (!this.ambientlight.isOnVideoPage) return;
-            if (((_e$detail$args = e.detail.args) === null || _e$detail$args === void 0 ? void 0 : (_e$detail$args$ = _e$detail$args[0]) === null || _e$detail$args$ === void 0 ? void 0 : _e$detail$args$.type) === 'SET_WATCH_SCROLL_TOP') return;
-            this.updateLiveChatTheme();
-          }.bind(this), {
-            timeout: 1
-          });
-        }
-      }, undefined, true);
-      try {
-        var _globalThis$cookieSto;
-        if ((_globalThis$cookieSto = globalThis.cookieStore) !== null && _globalThis$cookieSto !== void 0 && _globalThis$cookieSto.addEventListener) {
-          cookieStore.addEventListener('change', wrapErrorHandler(async e => {
-            for (const change of e.changed) {
-              if (change.name !== 'PREF') continue;
-              this.youtubeTheme = await this.prefCookieToTheme(change.value);
-              this.updateTheme();
-            }
-          }, true));
-        }
-        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', wrapErrorHandler(async () => {
-          this.youtubeTheme = await this.prefCookieToTheme();
-          this.updateTheme();
-        }, true));
-      } catch (ex) {
-        SentryReporter.captureException(ex);
-      }
-      let themeCorrections = 0;
-      this.themeObserver = new MutationObserver(wrapErrorHandler(function themeMutation() {
-        if (!this.shouldToggleTheme()) return;
-        themeCorrections++;
-        this.updateTheme();
-        if (themeCorrections === 5) this.themeObserver.disconnect();
-      }.bind(this), true));
-      this.themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeOldValue: true,
-        attributeFilter: ['dark']
-      });
-      if (isEmbedPageUrl()) return;
-      this.initLiveChat();
-    }
-    async updateDocumentTheme(toDark) {
-      await injectedScript.postAndReceiveMessage('update-theme', toDark);
-    }
-    async toggleDarkTheme() {
-      const wasDark = this.isDarkTheme();
-      await this.updateDocumentTheme(!wasDark);
-      if (!isEmbedPageUrl()) {
-        this.updateLiveChatTheme();
-      }
-      const isDark = this.isDarkTheme();
-      if (wasDark !== isDark) return;
-      this.themeToggleFailed = true;
-      await storage.set('last-failed-theme-toggle', new Date().getTime());
-      this.settings.setWarning(`Failed to toggle the page theme to from ${wasDark ? 'dark' : 'light'} to ${isDark ? 'dark' : 'light'} mode.\n\nSet the "Appearance (theme)" setting to "Default" to disable the automatic appearance toggle permanently if it keeps on failing.\n(And let me know via the feedback form that it failed so that I can fix it in the next version of the extension)`);
-    }
+    initListeners() {}
   }
 
   class Stats {
     constructor(ambientlight) {
-      this.frametimesHistoryMax = 120;
-      this.barDetectionDurationsMax = 5;
-      this.videoFrameTimes = [];
-      this.frameTimes = [];
-      this.receiveAnimationFrametimes = (compose, presentedFrames) => {
-        this.receiveVideoFrametimes(compose, {
-          presentedFrames,
-          presentationTime: compose,
-          processingDuration: this.previousPresentedFrames === presentedFrames ? 0 : 0.125 / Math.max(24, this.ambientlight.displayFrameRate),
-          expectedDisplayTime: compose + 1000 / Math.max(24, this.ambientlight.displayFrameRate)
-        });
-      };
-      this.receiveVideoFrametimes = (compose, info) => {
-        if (!this.settings.showFrametimes) return;
-        const now = performance.now();
-        if (this.previousPresentedFrames) {
-          const skippedFrames = info.presentedFrames - this.previousPresentedFrames - 1;
-          for (let i = 0; i < skippedFrames; i++) {
-            this.videoFrameTimes.push({});
-          }
-        }
-        this.videoFrameTimes.push({
-          decode: info.presentationTime - info.processingDuration * 1000,
-          present: info.presentationTime,
-          compose,
-          receive: now,
-          display: info.expectedDisplayTime
-        });
-        this.previousPresentedFrames = info.presentedFrames;
-      };
-      this.addVideoFrametimes = (frameTimes, compose) => {
-        frameTimes.video = this.videoFrameTimes[this.videoFrameTimes.length - 1] || {
-          compose,
-          receive: performance.now()
-        };
-      };
-      this.addAmbientFrametimes = frameTimes => {
-        if (!this.settings.showFrametimes) return;
-        frameTimes.frameEnd = performance.now();
-        const droppedVideoFrameTimes = this.videoFrameTimes.splice(0, this.videoFrameTimes.indexOf(frameTimes.video) + 1);
-        droppedVideoFrameTimes.pop();
-        for (const video of droppedVideoFrameTimes) {
-          this.frameTimes.push({
-            video
-          });
-        }
-        this.frameTimes.push(frameTimes);
-        requestIdleCallback(function addAmbientDisplayFrametime() {
-          frameTimes.display = performance.now();
-        }.bind(this), {
-          timeout: 1
-        });
-        requestIdleCallback(function addAmbientDisplayComplete() {
-          frameTimes.complete = performance.now();
-        }.bind(this));
-      };
-      this.updateFrameTimes = () => {
-        var _this$frameTimesCanva2;
-        if (!this.settings.showFrametimes || !this.frameTimes.length) {
-          var _this$frameTimesCanva;
-          if ((_this$frameTimesCanva = this.frameTimesCanvas) !== null && _this$frameTimesCanva !== void 0 && _this$frameTimesCanva.parentNode) {
-            if (this.frameTimesCtx) this.frameTimesCtx.clearRect(0, 0, this.frameTimesCanvas.width, this.frameTimesCanvas.height);
-            this.ambientlightFTElem.removeChild(this.frameTimesCanvas);
-            this.ambientlightFTLegendElem.childNodes[0].nodeValue = '';
-            this.ambientlightFTElem.style.display = 'none';
-          }
-          return;
-        }
-        let frameTimes = this.frameTimes;
-        this.frameTimes = this.frameTimes.slice(-this.frametimesHistoryMax);
-        frameTimes.pop();
-        frameTimes = frameTimes.slice(-this.frametimesHistoryMax);
-        const videoProcessingRange = this.getRange(frameTimes.filter(ft => {
-          var _ft$video, _ft$video2;
-          return ((_ft$video = ft.video) === null || _ft$video === void 0 ? void 0 : _ft$video.present) && ((_ft$video2 = ft.video) === null || _ft$video2 === void 0 ? void 0 : _ft$video2.decode);
-        }).map(ft => ft.video.present - ft.video.decode).filter(x => x != 0));
-        const ambientProcessingRange = this.getRange(frameTimes.filter(ft => {
-          var _ft$video3;
-          return ft.display && ((_ft$video3 = ft.video) === null || _ft$video3 === void 0 ? void 0 : _ft$video3.receive);
-        }).map(ft => ft.display - ft.video.receive).filter(x => x != 0));
-        const compositorProcessingRange = this.getRange(frameTimes.filter(ft => ft.complete && ft.display).map(ft => ft.complete - ft.display).filter(x => x != 0));
-        const ambientlightBudgetRange = this.getRange(frameTimes.filter(ft => {
-          var _ft$video4, _ft$video5;
-          return ((_ft$video4 = ft.video) === null || _ft$video4 === void 0 ? void 0 : _ft$video4.display) && ((_ft$video5 = ft.video) === null || _ft$video5 === void 0 ? void 0 : _ft$video5.receive);
-        }).map(ft => ft.video.display - ft.video.receive).filter(x => x != 0));
-        const delayedFrames = frameTimes.filter(ft => {
-          var _ft$video6;
-          return ft.drawEnd && ((_ft$video6 = ft.video) === null || _ft$video6 === void 0 ? void 0 : _ft$video6.display) && ft.drawEnd > ft.video.display;
-        }).length;
-        const skippedFrames = frameTimes.filter(ft => {
-          var _ft$video7;
-          return !((_ft$video7 = ft.video) !== null && _ft$video7 !== void 0 && _ft$video7.decode) || !ft.drawEnd;
-        }).length;
-        const legend = `               VERTICAL BARS             MIN        MAX
-BLUE         | Video decoding:    ${videoProcessingRange[0]}ms ${videoProcessingRange[1]}ms
-GREEN/YELLOW | Ambient rendering: ${ambientProcessingRange[0]}ms ${ambientProcessingRange[1]}ms
-GRAY         | Compositing:       ${compositorProcessingRange[0]}ms ${compositorProcessingRange[1]}ms
-ORANGE       | Compositing delay 
-RED          | Skipped video frames
-
-               DOTTED LINES
-WHITE        | when the next video frame will be displayed
-GRAY         | when the next video frame will decoded
-GREEN        | when the video frame will be displayed
-
-STATS
-Frames on time: ${(frameTimes.length - delayedFrames - skippedFrames).toString().padStart(3, ' ')} | Delayed: ${delayedFrames.toString().padStart(3, ' ')} | Skipped: ${skippedFrames.toString().padStart(3, ' ')}
-Ambient rendering budget: ${ambientlightBudgetRange[0]}ms to ${ambientlightBudgetRange[1]}ms`;
-        this.ambientlightFTLegendElem.childNodes[0].nodeValue = legend;
-        const xSize = 3;
-        const width = frameTimes.length * xSize;
-        const height = 270;
-        if (!this.frameTimesCanvas) {
-          this.frameTimesCanvas = new Canvas(width, height);
-          this.frameTimesCanvas.setAttribute('title', 'Click to toggle legend');
-          on(this.frameTimesCanvas, 'click', e => {
-            e.preventDefault();
-            this.ambientlightFTElem.toggleAttribute('legend');
-          }, {
-            capture: true
-          });
-          on(this.frameTimesCanvas, 'mousedown', e => {
-            e.preventDefault();
-          }, {
-            capture: true
-          });
-          this.ambientlightFTElem.appendChild(this.frameTimesCanvas);
-          this.ambientlightFTElem.style.display = '';
-          this.frameTimesCtx = this.frameTimesCanvas.getContext('2d', {
-            alpha: true
-          });
-        } else if (this.frameTimesCanvas.width !== width || this.frameTimesCanvas.height !== height) {
-          this.frameTimesCanvas.width = width;
-          this.frameTimesCanvas.height = height;
-        } else {
-          this.frameTimesCtx.clearRect(0, 0, width, height);
-        }
-        if (!((_this$frameTimesCanva2 = this.frameTimesCanvas) !== null && _this$frameTimesCanva2 !== void 0 && _this$frameTimesCanva2.parentNode)) {
-          this.ambientlightFTElem.appendChild(this.frameTimesCanvas);
-          this.ambientlightFTElem.style.display = '';
-        }
-        const displayFrameDuration = 1000 / Math.max(24, this.ambientlight.displayFrameRate);
-        const offsettedFrameTimes = frameTimes.map((ft, i) => {
-          var _ft$video8, _ft$video9, _ft$video10, _ft$video11, _ft$video12, _ft$video13, _ft$video14, _frameTimes$video, _frameTimes$video2;
-          const offset = ((_ft$video8 = ft.video) === null || _ft$video8 === void 0 ? void 0 : _ft$video8.display) ?? ((_ft$video9 = ft.video) === null || _ft$video9 === void 0 ? void 0 : _ft$video9.compose) + displayFrameDuration;
-          return {
-            video: ft.video ? {
-              decode: ((_ft$video10 = ft.video) === null || _ft$video10 === void 0 ? void 0 : _ft$video10.decode) - offset,
-              present: ((_ft$video11 = ft.video) === null || _ft$video11 === void 0 ? void 0 : _ft$video11.present) - offset,
-              compose: ((_ft$video12 = ft.video) === null || _ft$video12 === void 0 ? void 0 : _ft$video12.compose) - offset,
-              receive: ((_ft$video13 = ft.video) === null || _ft$video13 === void 0 ? void 0 : _ft$video13.receive) - offset,
-              display: ((_ft$video14 = ft.video) === null || _ft$video14 === void 0 ? void 0 : _ft$video14.display) - offset
-            } : undefined,
-            drawStart: ft.drawStart - offset,
-            drawEnd: ft.drawEnd - offset,
-            display: ft.display - offset,
-            complete: ft.complete - offset,
-            nextCompose: i < frameTimes.length - 1 ? ((_frameTimes$video = frameTimes[i + 1].video) === null || _frameTimes$video === void 0 ? void 0 : _frameTimes$video.compose) - offset : undefined,
-            nextDisplay: i < frameTimes.length - 1 ? ((_frameTimes$video2 = frameTimes[i + 1].video) === null || _frameTimes$video2 === void 0 ? void 0 : _frameTimes$video2.display) - offset : undefined
-          };
-        });
-        const frameDurations = offsettedFrameTimes.map(ft => {
-          var _ft$video15, _ft$video16, _ft$video17, _ft$video18, _ft$video19, _ft$video20, _ft$video21, _ft$video22, _ft$video23, _ft$video24, _ft$video25, _ft$video26, _ft$video27, _ft$video28;
-          return {
-            decodeToPresent: [(_ft$video15 = ft.video) === null || _ft$video15 === void 0 ? void 0 : _ft$video15.decode, ((_ft$video16 = ft.video) === null || _ft$video16 === void 0 ? void 0 : _ft$video16.present) - ((_ft$video17 = ft.video) === null || _ft$video17 === void 0 ? void 0 : _ft$video17.decode)],
-            composeToReceive: [(_ft$video18 = ft.video) === null || _ft$video18 === void 0 ? void 0 : _ft$video18.compose, ((_ft$video19 = ft.video) === null || _ft$video19 === void 0 ? void 0 : _ft$video19.receive) - ((_ft$video20 = ft.video) === null || _ft$video20 === void 0 ? void 0 : _ft$video20.compose)],
-            presentToCompose: [(_ft$video21 = ft.video) === null || _ft$video21 === void 0 ? void 0 : _ft$video21.present, Math.max(0, ((_ft$video22 = ft.video) === null || _ft$video22 === void 0 ? void 0 : _ft$video22.compose) - ((_ft$video23 = ft.video) === null || _ft$video23 === void 0 ? void 0 : _ft$video23.present))],
-            receiveToDrawStart: [(_ft$video24 = ft.video) === null || _ft$video24 === void 0 ? void 0 : _ft$video24.receive, ft.drawStart - ((_ft$video25 = ft.video) === null || _ft$video25 === void 0 ? void 0 : _ft$video25.receive)],
-            drawStartTodrawEnd: [ft.drawStart, ft.drawEnd - ft.drawStart],
-            drawEndToDisplay: [ft.drawEnd, ft.display - ft.drawEnd],
-            videoDisplay: (_ft$video26 = ft.video) === null || _ft$video26 === void 0 ? void 0 : _ft$video26.display,
-            isDrawnBeforeVideoDisplay: !isFinite((_ft$video27 = ft.video) === null || _ft$video27 === void 0 ? void 0 : _ft$video27.display) || ft.drawEnd <= ((_ft$video28 = ft.video) === null || _ft$video28 === void 0 ? void 0 : _ft$video28.display),
-            nextCompose: ft.nextCompose,
-            isDrawnBeforeNextCompose: !isFinite(ft.nextCompose) || ft.drawEnd <= ft.nextCompose,
-            nextDisplay: ft.nextDisplay,
-            isDrawnBeforeNextDisplay: !isFinite(ft.nextDisplay) || ft.drawEnd <= ft.nextDisplay,
-            isDrawn: isFinite(ft.drawEnd)
-          };
-        });
-        let averageMinTimes = offsettedFrameTimes.map(ft => {
-          var _ft$video29, _ft$video30;
-          return Math.min(...[(_ft$video29 = ft.video) === null || _ft$video29 === void 0 ? void 0 : _ft$video29.decode, (_ft$video30 = ft.video) === null || _ft$video30 === void 0 ? void 0 : _ft$video30.compose].filter(t => isFinite(t)));
-        }).filter(t => isFinite(t)).sort((a, b) => a - b);
-        const minPercentile90Length = Math.floor(averageMinTimes.length * 0.9);
-        const averageMinTimesPercentile90 = averageMinTimes.slice(averageMinTimes.length - minPercentile90Length, minPercentile90Length);
-        const min = Math.round(Math.min(...averageMinTimesPercentile90) / displayFrameDuration) * displayFrameDuration;
-        let averageMaxTimes = offsettedFrameTimes.map(ft => {
-          var _ft$video31;
-          return Math.max(...[(_ft$video31 = ft.video) === null || _ft$video31 === void 0 ? void 0 : _ft$video31.display, ft.drawEnd, ft.nextCompose, ft.nextDisplay].filter(t => isFinite(t)));
-        }).filter(t => isFinite(t)).sort((a, b) => a - b);
-        const maxPercentile90Length = Math.floor(averageMaxTimes.length * 0.9);
-        const averageMaxTimesPercentile90 = averageMaxTimes.slice(0, maxPercentile90Length);
-        const max = Math.round(Math.max(...averageMaxTimesPercentile90) / displayFrameDuration) * displayFrameDuration;
-        this.ambientlightFTAxisLegendTopElem.childNodes[0].nodeValue = `${max.toFixed(1)}ms`;
-        this.ambientlightFTAxisLegendBottomElem.childNodes[0].nodeValue = `${min.toFixed(1)}ms`;
-        const range = max - min + displayFrameDuration;
-        const yScale = height / range;
-        const yLine = 1 / yScale;
-        const framerateLimit = this.ambientlight.getRealFramerateLimit();
-        const frameRects = frameDurations.map(fd => [...(framerateLimit || fd.isDrawn ? [] : [['#800', xSize, min - displayFrameDuration / 2, range]]), ['#06f', xSize, ...fd.decodeToPresent], ['#666', 1, ...fd.composeToReceive], ['#f80', 1, ...fd.presentToCompose], ['#a0b', 1, ...fd.drawEndToDisplay], [fd.isDrawnBeforeVideoDisplay ? '#0b0' : '#db0', xSize, ...fd.receiveToDrawStart], [fd.isDrawnBeforeVideoDisplay ? '#0f0' : '#ff0', xSize, ...fd.drawStartTodrawEnd], [fd.isDrawnBeforeNextCompose ? '#666' : '#666', 1, fd.nextCompose, yLine], [fd.isDrawnBeforeNextDisplay ? '#fff' : '#fff', 1, fd.nextDisplay, yLine], [fd.isDrawnBeforeVideoDisplay ? '#0f0' : '#0f0', 1, fd.videoDisplay, yLine], ...(framerateLimit && !fd.isDrawn ? [['#000000bb', xSize, min - displayFrameDuration / 2, range]] : [])]);
-        const offset = min - displayFrameDuration / 2;
-        let rects = [];
-        for (let i = 0; i < frameRects.length; i++) {
-          const frameRectLines = frameRects[i];
-          const x = i * xSize;
-          if (frameRectLines !== undefined) {
-            for (const [color, xFrameSize, y, ySize] of frameRectLines) {
-              if (isNaN(y) || isNaN(ySize) || ySize === 0) continue;
-              rects.push([color, x + Math.round(xSize / 2 - xFrameSize / 2), Math.round((y - offset) * yScale), xFrameSize, Math.max(1, Math.round(ySize * yScale))]);
-            }
-          } else if (!framerateLimit) {
-            rects.push(['#f00', x, 0, xSize, height]);
-          }
-        }
-        for (const rect of rects) {
-          this.frameTimesCtx.fillStyle = rect[0];
-          this.frameTimesCtx.fillRect(rect[1], rect[2], rect[3], rect[4]);
-        }
-      };
-      this.getRange = list => {
-        list = list.filter(value => value !== undefined);
-        if (!list.length) return ['?', '?'].map(value => value.padStart(8, ' '));
-        const sortedList = list.sort((a, b) => a - b);
-        return [sortedList[0], sortedList[sortedList.length - 1]].map(value => (value === undefined ? '?' : value.toFixed(1)).padStart(8, ' '));
-      };
-      this.barDetectionDurations = [];
-      this.addBarDetectionDuration = duration => {
-        if (!this.settings.showBarDetectionStats) return;
-        this.barDetectionDurations.push(duration);
-      };
-      this.updateBarDetectionDurations = () => {
-        if (!this.settings.showBarDetectionStats || !this.settings.detectHorizontalBarSizeEnabled && !this.settings.detectVerticalBarSizeEnabled) {
-          var _this$barDetectionDur, _this$barDetectionHor, _this$barDetectionVer, _this$barDetectionFPS, _this$barDetectionCan;
-          if ((_this$barDetectionDur = this.barDetectionDurationElem) !== null && _this$barDetectionDur !== void 0 && _this$barDetectionDur.parentNode) {
-            this.barDetectionDurationElem.childNodes[0].nodeValue = '';
-            this.barDetectionDurationElem.style.color = '';
-          }
-          if ((_this$barDetectionHor = this.barDetectionHorizontalResultElem) !== null && _this$barDetectionHor !== void 0 && _this$barDetectionHor.parentNode) {
-            this.barDetectionHorizontalResultElem.childNodes[0].nodeValue = '';
-            this.barDetectionHorizontalResultElem.style.color = '';
-          }
-          if ((_this$barDetectionVer = this.barDetectionVerticalResultElem) !== null && _this$barDetectionVer !== void 0 && _this$barDetectionVer.parentNode) {
-            this.barDetectionVerticalResultElem.childNodes[0].nodeValue = '';
-            this.barDetectionVerticalResultElem.style.color = '';
-          }
-          if ((_this$barDetectionFPS = this.barDetectionFPSElem) !== null && _this$barDetectionFPS !== void 0 && _this$barDetectionFPS.parentNode) {
-            this.barDetectionFPSElem.childNodes[0].nodeValue = '';
-            this.barDetectionFPSElem.style.color = '';
-          }
-          if ((_this$barDetectionCan = this.barDetectionCanvas) !== null && _this$barDetectionCan !== void 0 && _this$barDetectionCan.parentNode) {
-            if (this.barDetectionCtx) {
-              this.barDetectionCtx.clearRect(0, 0, this.barDetectionCanvas.width, this.barDetectionCanvas.height);
-              this.barDetectionCanvas.width = 1;
-              this.barDetectionCanvas.height = 1;
-            }
-            if (this.barDetectionBufferCtx) {
-              this.barDetectionBufferCtx.clearRect(0, 0, this.barDetectionBufferCanvas.width, this.barDetectionBufferCanvas.height);
-              this.barDetectionBufferCanvas.width = 1;
-              this.barDetectionBufferCanvas.height = 1;
-            }
-            this.barDetectionGraphElem.removeChild(this.barDetectionCanvas);
-            this.barDetectionGraphElem.style.display = 'none';
-          }
-          return;
-        }
-        const durations = this.barDetectionDurations.slice(-this.barDetectionDurationsMax);
-        this.barDetectionDurations = durations;
-        const duration = durations.length ? Math.round(durations.reduce((total, duration) => total + duration, 0) / durations.length).toFixed(1) : undefined;
-        this.barDetectionDurationElem.childNodes[0].nodeValue = duration ? ` SEARCH DURATION: ${duration}ms` : '';
-        this.barDetectionDurationElem.style.color = '#fff';
-      };
-      this.updateBarDetectionInfo = (throttle, lastChange) => {
-        if (!this.settings.showBarDetectionStats) return;
-        const barDetectionFPS = throttle ? `${Math.round(1000 / throttle).toFixed(2)} (${(throttle / 1000).toFixed(1)}s)` : 'VIDEO FPS';
-        const barDetectionLastChange = lastChange ? `${((performance.now() - lastChange) / 1000).toFixed(1)}s ago` : '';
-        this.barDetectionFPSElem.childNodes[0].nodeValue = `BAR DETECTION: ${barDetectionFPS} / ${barDetectionLastChange}`;
-        this.barDetectionFPSElem.style.color = '#fff';
-      };
-      this.updateBarDetectionImage = image => {
-        var _this$barDetectionCan2;
-        if (!image) return;
-        if (!this.settings.showBarDetectionStats) return;
-        const width = 512;
-        const height = 512;
-        if (!this.barDetectionCanvas) {
-          this.barDetectionCanvas = new Canvas(width, height);
-          this.barDetectionCtx = this.barDetectionCanvas.getContext('2d', {
-            alpha: true
-          });
-          this.barDetectionCanvas.setAttribute('title', `LINES \nBlue:        Detected bar\nGreen:     Detected edge \nOrange:  Diverging edge \nGray:       Ignored edge \nRed:        Scanline`);
-          on(this.barDetectionCanvas, 'click', e => {
-            e.preventDefault();
-            this.barDetectionGraphElem.toggleAttribute('legend');
-          }, {
-            capture: true
-          });
-          on(this.barDetectionCanvas, 'mousedown', e => {
-            e.preventDefault();
-          }, {
-            capture: true
-          });
-          this.barDetectionGraphElem.appendChild(this.barDetectionCanvas);
-          this.barDetectionGraphElem.style.display = '';
-          this.barDetectionBufferCanvas = new SafeOffscreenCanvas(width, height);
-          this.barDetectionBufferCtx = this.barDetectionBufferCanvas.getContext('2d', {
-            alpha: true
-          });
-        } else if (this.barDetectionCanvas.width !== width || this.barDetectionCanvas.height !== height) {
-          this.barDetectionCanvas.width = width;
-          this.barDetectionCanvas.height = height;
-          this.barDetectionBufferCanvas.width = width;
-          this.barDetectionBufferCanvas.height = height;
-        } else ;
-        if (!((_this$barDetectionCan2 = this.barDetectionCanvas) !== null && _this$barDetectionCan2 !== void 0 && _this$barDetectionCan2.parentNode)) {
-          this.barDetectionGraphElem.appendChild(this.barDetectionCanvas);
-          this.barDetectionGraphElem.style.display = '';
-        }
-        this.barDetectionBufferCtx.drawImage(image, 0, 0, this.barDetectionBufferCanvas.width, this.barDetectionBufferCanvas.height);
-      };
-      this.updateBarDetectionResult = (barsFound, horizontalBarSizeInfo, verticalBarSizeInfo, horizontalPercentage, verticalPercentage) => {
-        var _horizontalBarSizeInf, _horizontalBarSizeInf2, _verticalBarSizeInfo$, _verticalBarSizeInfo$2;
-        if (!this.settings.showBarDetectionStats || !this.barDetectionCtx) return;
-        this.barDetectionHorizontalResultElem.childNodes[0].nodeValue = `${[this.settings.detectHorizontalBarSizeEnabled ? ` HORIZONTAL: ${horizontalBarSizeInfo.percentage !== undefined ? `${horizontalBarSizeInfo.percentage.toFixed(2).padStart(5, ' ')}` : '  #.##'}%  ➜ ${horizontalPercentage.toFixed(2).padStart(5, ' ')}%` : '', this.settings.detectHorizontalBarSizeEnabled ? ` COLOR (rgb):       ${(_horizontalBarSizeInf = horizontalBarSizeInfo.color) === null || _horizontalBarSizeInf === void 0 ? void 0 : (_horizontalBarSizeInf2 = _horizontalBarSizeInf.map(c => Math.round(c).toString().padStart(3, ' '))) === null || _horizontalBarSizeInf2 === void 0 ? void 0 : _horizontalBarSizeInf2.join(' ')}` : ''].filter(s => s).join('\n')}`;
-        this.barDetectionHorizontalResultElem.style.color = horizontalBarSizeInfo.percentage !== undefined ? barsFound ? '#0f0' : '#f80' : '#fff';
-        this.barDetectionVerticalResultElem.childNodes[0].nodeValue = `${[this.settings.detectVerticalBarSizeEnabled ? ` VERTICAL:     ${verticalBarSizeInfo.percentage !== undefined ? `${verticalBarSizeInfo.percentage.toFixed(2).padStart(5, ' ')}` : '  #.##'}%  ➜ ${verticalPercentage.toFixed(2).padStart(5, ' ')}%` : '', this.settings.detectVerticalBarSizeEnabled ? ` COLOR (rgb):       ${(_verticalBarSizeInfo$ = verticalBarSizeInfo.color) === null || _verticalBarSizeInfo$ === void 0 ? void 0 : (_verticalBarSizeInfo$2 = _verticalBarSizeInfo$.map(c => Math.round(c).toString().padStart(3, ' '))) === null || _verticalBarSizeInfo$2 === void 0 ? void 0 : _verticalBarSizeInfo$2.join(' ')}` : ''].filter(s => s).join('\n')}`;
-        this.barDetectionVerticalResultElem.style.color = verticalBarSizeInfo.percentage !== undefined ? barsFound ? '#0f0' : '#f80' : '#fff';
-        const width = this.barDetectionCanvas.width;
-        const height = this.barDetectionCanvas.height;
-        this.barDetectionCtx.clearRect(0, 0, this.barDetectionCanvas.width, this.barDetectionCanvas.height);
-        this.barDetectionCtx.drawImage(this.barDetectionBufferCanvas, 0, 0);
-        this.barDetectionCtx.strokeStyle = '#00000077';
-        const rects = [];
-        const fillRects = [];
-        if (horizontalBarSizeInfo.percentage !== undefined) {
-          const xIndex = Math.floor(height * (horizontalBarSizeInfo.percentage / 100));
-          rects.push(['#0af', 0, xIndex, width, 1]);
-          rects.push(['#0af', 0, height - xIndex - 1, width, 1]);
-        }
-        if (verticalBarSizeInfo.percentage !== undefined) {
-          const yIndex = Math.floor(width * (verticalBarSizeInfo.percentage / 100));
-          rects.push(['#0af', yIndex, 0, 1, height]);
-          rects.push(['#0af', width - yIndex - 1, 0, 1, height]);
-        }
-        const certaintySize = 32;
-        const getEdgeSizes = (yIndex, certainty) => {
-          const length = Math.floor(yIndex - 1);
-          return {
-            length: length < 3 ? 0 : length,
-            radius: Math.floor(certaintySize * certainty),
-            thickness: length < 3 ? 1 : 2
-          };
-        };
-        const getEdgeColor = (deviates, percentage) => deviates ? '#555' : percentage === undefined ? '#f80' : '#0c0';
-        if (!this.dotsPattern) {
-          const dotsCanvas = new SafeOffscreenCanvas(2, 2);
-          const dotsCtx = dotsCanvas.getContext('2d', {
-            alpha: true
-          });
-          dotsCtx.fillStyle = 'rgba(255, 50, 50, 255)';
-          dotsCtx.fillRect(0, 0, 1, 1);
-          dotsCtx.fillRect(1, 1, 1, 1);
-          dotsCtx.fillStyle = 'rgba(0, 0, 255, 100)';
-          dotsCtx.fillRect(0, 1, 1, 1);
-          dotsCtx.fillRect(1, 0, 1, 1);
-          this.dotsPattern = dotsCanvas.transferToImageBitmap();
-          this.barDetectionDotsPattern = this.barDetectionCtx.createPattern(this.dotsPattern, 'repeat');
-        }
-        if (horizontalBarSizeInfo.topEdges && horizontalBarSizeInfo.bottomEdges) {
-          for (const {
-            xIndex,
-            yIndex,
-            deviates,
-            deviatesTop,
-            certainty
-          } of horizontalBarSizeInfo.topEdges) {
-            const {
-              length,
-              radius,
-              thickness
-            } = getEdgeSizes(yIndex, certainty);
-            fillRects.push([this.barDetectionDotsPattern, xIndex, 0, 1, length]);
-            rects.push([getEdgeColor(deviates || deviatesTop, horizontalBarSizeInfo.percentage), xIndex - radius, length, 1 + radius * 2, thickness]);
-          }
-          for (const {
-            xIndex,
-            yIndex,
-            deviates,
-            deviatesBottom,
-            certainty
-          } of horizontalBarSizeInfo.bottomEdges) {
-            const {
-              length,
-              radius,
-              thickness
-            } = getEdgeSizes(yIndex, certainty);
-            fillRects.push([this.barDetectionDotsPattern, xIndex, height - length, 1, length]);
-            rects.push([getEdgeColor(deviates || deviatesBottom, horizontalBarSizeInfo.percentage), xIndex - radius, height - length - thickness, 1 + radius * 2, thickness]);
-          }
-        }
-        if (verticalBarSizeInfo.topEdges && verticalBarSizeInfo.bottomEdges) {
-          for (const {
-            xIndex,
-            yIndex,
-            deviates,
-            deviatesTop,
-            certainty
-          } of verticalBarSizeInfo.topEdges) {
-            const {
-              length,
-              radius,
-              thickness
-            } = getEdgeSizes(yIndex, certainty);
-            fillRects.push([this.barDetectionDotsPattern, 0, xIndex, length, 1]);
-            rects.push([getEdgeColor(deviates || deviatesTop, verticalBarSizeInfo.percentage), length, xIndex - radius, thickness, 1 + radius * 2]);
-          }
-          for (const {
-            xIndex,
-            yIndex,
-            deviates,
-            deviatesBottom,
-            certainty
-          } of verticalBarSizeInfo.bottomEdges) {
-            const {
-              length,
-              radius,
-              thickness
-            } = getEdgeSizes(yIndex, certainty);
-            fillRects.push([this.barDetectionDotsPattern, width - length, xIndex, length, 1]);
-            rects.push([getEdgeColor(deviates || deviatesBottom, verticalBarSizeInfo.percentage), width - length - thickness, xIndex - radius, thickness, 1 + radius * 2]);
-          }
-        }
-        for (const rect of fillRects) {
-          this.barDetectionCtx.fillStyle = rect[0];
-          this.barDetectionCtx.fillRect(rect[1], rect[2], rect[3], rect[4]);
-        }
-        for (const rect of rects) {
-          this.barDetectionCtx.strokeRect(rect[1] - 0.5, rect[2] - 0.5, rect[3] + 1, rect[4] + 1);
-        }
-        for (const rect of rects) {
-          this.barDetectionCtx.fillStyle = rect[0];
-          this.barDetectionCtx.fillRect(rect[1], rect[2], rect[3], rect[4]);
-        }
-      };
       this.ambientlight = ambientlight;
       this.settings = ambientlight.settings;
     }
-    initElems() {
-      if (this.FPSListElem) return;
-      this.FPSListElem = document.createElement('div');
-      this.FPSListElem.classList.add('ambientlight__fps-list');
-      this.ambientlightFTElem = document.createElement('div');
-      this.ambientlightFTElem.classList.add('ambientlight__ambientlight-ft');
-      this.ambientlightFTElem.style.display = 'none';
-      this.ambientlightFTLegendElem = document.createElement('div');
-      this.ambientlightFTLegendElem.classList.add('ambientlight__ambientlight-ft-legend');
-      const ambientlightFTLegendElemNode = document.createTextNode('');
-      this.ambientlightFTLegendElem.appendChild(ambientlightFTLegendElemNode);
-      this.ambientlightFTElem.append(this.ambientlightFTLegendElem);
-      this.ambientlightFTAxisLegendsElem = document.createElement('div');
-      this.ambientlightFTAxisLegendsElem.classList.add('ambientlight__ambientlight-ft-axis-legends');
-      this.ambientlightFTAxisLegendTopElem = document.createElement('div');
-      this.ambientlightFTAxisLegendTopElem.classList.add('ambientlight__ambientlight-ft-axis-legend', 'ambientlight__ambientlight-ft-axis-legend--top');
-      const ambientlightFTAxisLegendTopElemNode = document.createTextNode('');
-      this.ambientlightFTAxisLegendTopElem.appendChild(ambientlightFTAxisLegendTopElemNode);
-      this.ambientlightFTAxisLegendsElem.append(this.ambientlightFTAxisLegendTopElem);
-      this.ambientlightFTAxisLegendBottomElem = document.createElement('div');
-      this.ambientlightFTAxisLegendBottomElem.classList.add('ambientlight__ambientlight-ft-axis-legend', 'ambientlight__ambientlight-ft-axis-legend--bottom');
-      const ambientlightFTAxisLegendBottomElemNode = document.createTextNode('');
-      this.ambientlightFTAxisLegendBottomElem.appendChild(ambientlightFTAxisLegendBottomElemNode);
-      this.ambientlightFTAxisLegendsElem.append(this.ambientlightFTAxisLegendBottomElem);
-      this.ambientlightFTElem.append(this.ambientlightFTAxisLegendsElem);
-      this.FPSListElem.append(this.ambientlightFTElem);
-      const appendFPSItem = className => {
-        const elem = document.createElement('div');
-        elem.classList.add(className);
-        const textNode = document.createTextNode('');
-        elem.appendChild(textNode);
-        this.FPSListElem.append(elem);
-        return elem;
-      };
-      this.displayFPSElem = appendFPSItem('ambientlight__display-fps');
-      this.videoFPSElem = appendFPSItem('ambientlight__video-fps');
-      this.videoDroppedFramesElem = appendFPSItem('ambientlight__video-dropped-frames');
-      this.videoSyncedElem = appendFPSItem('ambientlight__video-synced');
-      this.ambientlightFPSElem = appendFPSItem('ambientlight__ambientlight-fps');
-      this.ambientlightDroppedFramesElem = appendFPSItem('ambientlight__ambientlight-dropped-frames');
-      this.videoResolutionElem = appendFPSItem('ambientlight__video-resolution');
-      this.videoSyncedResolutionElem = appendFPSItem('ambientlight__video-synced-resolution');
-      if (!this.ambientlight.shouldDrawDirectlyFromVideoElem()) this.videoBufferResolutionElem = appendFPSItem('ambientlight__video-buffer-resolution');
-      this.projectorBufferResolutionElem = appendFPSItem('ambientlight__projector-buffer-resolution');
-      this.projectorResolutionElem = appendFPSItem('ambientlight__projector-resolution');
-      this.barDetectionFPSElem = appendFPSItem('ambientlight__ambientlight-bar-detection-fps');
-      this.barDetectionDurationElem = appendFPSItem('ambientlight__ambientlight-bar-detection-duration');
-      this.barDetectionHorizontalResultElem = appendFPSItem('ambientlight__ambientlight-bar-detection-horizontal-result');
-      this.barDetectionVerticalResultElem = appendFPSItem('ambientlight__ambientlight-bar-detection-vertical-result');
-      this.barDetectionGraphElem = appendFPSItem('ambientlight__ambientlight-bar-detection-graph');
-      this.barDetectionGraphElem.style.height = '256px';
-      this.barDetectionGraphElem.style.display = 'none';
-    }
-    hide(onlyDisabled = false) {
-      var _this$FPSListElem;
-      if (!onlyDisabled || !this.settings.showResolutions) {
-        this.videoResolutionElem.childNodes[0].nodeValue = '';
-        this.videoSyncedResolutionElem.childNodes[0].nodeValue = '';
-        if (this.videoBufferResolutionElem) this.videoBufferResolutionElem.childNodes[0].nodeValue = '';
-        this.projectorBufferResolutionElem.childNodes[0].nodeValue = '';
-        this.projectorResolutionElem.childNodes[0].nodeValue = '';
-      }
-      if (!onlyDisabled || !this.settings.showFPS) {
-        this.videoFPSElem.childNodes[0].nodeValue = '';
-        this.videoDroppedFramesElem.childNodes[0].nodeValue = '';
-        this.videoSyncedElem.childNodes[0].nodeValue = '';
-        this.ambientlightFPSElem.childNodes[0].nodeValue = '';
-        this.ambientlightDroppedFramesElem.childNodes[0].nodeValue = '';
-      }
-      if (!onlyDisabled || !this.settings.showBarDetectionStats || !this.settings.detectHorizontalBarSizeEnabled) {
-        this.barDetectionHorizontalResultElem.childNodes[0].nodeValue = '';
-      }
-      if (!onlyDisabled || !this.settings.showBarDetectionStats || !this.settings.detectVerticalBarSizeEnabled) {
-        this.barDetectionVerticalResultElem.childNodes[0].nodeValue = '';
-      }
-      if (!onlyDisabled || !this.settings.showBarDetectionStats || !this.settings.detectHorizontalBarSizeEnabled && !this.settings.detectVerticalBarSizeEnabled) {
-        var _this$barDetectionCan3;
-        this.barDetectionDurations = [];
-        this.barDetectionDurationElem.childNodes[0].nodeValue = '';
-        this.barDetectionFPSElem.childNodes[0].nodeValue = '';
-        if ((_this$barDetectionCan3 = this.barDetectionCanvas) !== null && _this$barDetectionCan3 !== void 0 && _this$barDetectionCan3.parentNode) {
-          if (this.barDetectionCtx) {
-            this.barDetectionCtx.clearRect(0, 0, this.barDetectionCanvas.width, this.barDetectionCanvas.height);
-            this.barDetectionCanvas.width = 1;
-            this.barDetectionCanvas.height = 1;
-          }
-          if (this.barDetectionBufferCtx) {
-            this.barDetectionBufferCtx.clearRect(0, 0, this.barDetectionBufferCanvas.width, this.barDetectionBufferCanvas.height);
-            this.barDetectionBufferCanvas.width = 1;
-            this.barDetectionBufferCanvas.height = 1;
-          }
-          this.barDetectionGraphElem.removeChild(this.barDetectionCanvas);
-          this.barDetectionGraphElem.style.display = 'none';
-        }
-      }
-      if (!onlyDisabled || !this.settings.showFPS || !this.settings.showFrametimes) {
-        this.displayFPSElem.childNodes[0].nodeValue = '';
-      }
-      if (!onlyDisabled || !this.settings.showFrametimes) {
-        var _this$frameTimesCanva3;
-        this.ambientlightFTLegendElem.childNodes[0].nodeValue = '';
-        if ((_this$frameTimesCanva3 = this.frameTimesCanvas) !== null && _this$frameTimesCanva3 !== void 0 && _this$frameTimesCanva3.parentNode) {
-          if (this.frameTimesCtx) this.frameTimesCtx.clearRect(0, 0, this.frameTimesCanvas.width, this.frameTimesCanvas.height);
-          this.ambientlightFTElem.removeChild(this.frameTimesCanvas);
-          this.ambientlightFTElem.style.display = 'none';
-        }
-      }
-      if ((_this$FPSListElem = this.FPSListElem) !== null && _this$FPSListElem !== void 0 && _this$FPSListElem.isConnected && (!onlyDisabled || !this.settings.showBarDetectionStats && !this.settings.showResolutions && !this.settings.showFPS && !this.settings.showFrametimes)) {
-        this.FPSListElem.remove();
-      }
-    }
-    update() {
-      var _this$FPSListElem2;
-      if (this.ambientlight.isHidden) return;
-      if (this.settings.showResolutions) {
-        var _this$ambientlight$vi, _this$ambientlight$vi2, _this$ambientlight$vi3, _this$ambientlight$vi4, _this$ambientlight$vi5, _this$ambientlight$vi6, _projector$elem, _projector$elem2, _projector$blurCanvas, _projector$blurCanvas2, _projector$projectors, _projector$projectors2, _projector$projectors3, _projector$projectors4, _projector$projectors5;
-        const videoResolution = `VIDEO: ${((_this$ambientlight$vi = this.ambientlight.videoElem) === null || _this$ambientlight$vi === void 0 ? void 0 : _this$ambientlight$vi.videoWidth) ?? '?'}x${((_this$ambientlight$vi2 = this.ambientlight.videoElem) === null || _this$ambientlight$vi2 === void 0 ? void 0 : _this$ambientlight$vi2.videoHeight) ?? '?'}`;
-        const videoSyncedResolution = this.settings.videoOverlayEnabled ? `VIDEO SYNCED: ${((_this$ambientlight$vi3 = this.ambientlight.videoOverlay) === null || _this$ambientlight$vi3 === void 0 ? void 0 : (_this$ambientlight$vi4 = _this$ambientlight$vi3.elem) === null || _this$ambientlight$vi4 === void 0 ? void 0 : _this$ambientlight$vi4.width) ?? '?'}x${((_this$ambientlight$vi5 = this.ambientlight.videoOverlay) === null || _this$ambientlight$vi5 === void 0 ? void 0 : (_this$ambientlight$vi6 = _this$ambientlight$vi5.elem) === null || _this$ambientlight$vi6 === void 0 ? void 0 : _this$ambientlight$vi6.height) ?? '?'}` : '';
-        const projector = this.ambientlight.projector;
-        const projectorBufferResolution = this.settings.webGL ? `AMBIENT BUFFER: ${(projector === null || projector === void 0 ? void 0 : (_projector$elem = projector.elem) === null || _projector$elem === void 0 ? void 0 : _projector$elem.width) ?? '?'}x${(projector === null || projector === void 0 ? void 0 : (_projector$elem2 = projector.elem) === null || _projector$elem2 === void 0 ? void 0 : _projector$elem2.height) ?? '?'} 
-         [ load: ${((projector === null || projector === void 0 ? void 0 : projector.loadTime) ?? 0).toFixed(1)}ms
-          | draw: ${((projector === null || projector === void 0 ? void 0 : projector.drawTime) ?? 0).toFixed(1)}ms]` : '';
-        const projectorResolution = `AMBIENT: ${this.settings.webGL ? `${(projector === null || projector === void 0 ? void 0 : (_projector$blurCanvas = projector.blurCanvas) === null || _projector$blurCanvas === void 0 ? void 0 : _projector$blurCanvas.width) ?? '?'}x${(projector === null || projector === void 0 ? void 0 : (_projector$blurCanvas2 = projector.blurCanvas) === null || _projector$blurCanvas2 === void 0 ? void 0 : _projector$blurCanvas2.height) ?? '?'} 
-          [ clear: ${((projector === null || projector === void 0 ? void 0 : projector.blurClearTime) ?? 0).toFixed(1)}ms
-          | draw: ${((projector === null || projector === void 0 ? void 0 : projector.blurDrawTime) ?? 0).toFixed(1)}ms]` : projector !== null && projector !== void 0 && (_projector$projectors = projector.projectors) !== null && _projector$projectors !== void 0 && _projector$projectors.length ? `${(projector === null || projector === void 0 ? void 0 : (_projector$projectors2 = projector.projectors[0]) === null || _projector$projectors2 === void 0 ? void 0 : (_projector$projectors3 = _projector$projectors2.elem) === null || _projector$projectors3 === void 0 ? void 0 : _projector$projectors3.width) ?? '?'}x${(projector === null || projector === void 0 ? void 0 : (_projector$projectors4 = projector.projectors[0]) === null || _projector$projectors4 === void 0 ? void 0 : (_projector$projectors5 = _projector$projectors4.elem) === null || _projector$projectors5 === void 0 ? void 0 : _projector$projectors5.height) ?? '?'}` : `?x?`}`;
-        this.videoResolutionElem.childNodes[0].nodeValue = videoResolution;
-        this.videoSyncedResolutionElem.childNodes[0].nodeValue = videoSyncedResolution;
-        this.projectorBufferResolutionElem.childNodes[0].nodeValue = projectorBufferResolution;
-        this.projectorResolutionElem.childNodes[0].nodeValue = projectorResolution;
-        if (this.videoBufferResolutionElem) {
-          var _projectorBuffer$elem, _projectorBuffer$elem2, _projectorBuffer$ctx, _projectorBuffer$ctx2, _projectorBuffer$ctx3;
-          const projectorBuffer = this.ambientlight.projectorBuffer;
-          const videoBufferResolution = `
-          VIDEO BUFFER: ${(projectorBuffer === null || projectorBuffer === void 0 ? void 0 : (_projectorBuffer$elem = projectorBuffer.elem) === null || _projectorBuffer$elem === void 0 ? void 0 : _projectorBuffer$elem.width) ?? '?'}x${(projectorBuffer === null || projectorBuffer === void 0 ? void 0 : (_projectorBuffer$elem2 = projectorBuffer.elem) === null || _projectorBuffer$elem2 === void 0 ? void 0 : _projectorBuffer$elem2.height) ?? '?'}${(projectorBuffer === null || projectorBuffer === void 0 ? void 0 : (_projectorBuffer$ctx = projectorBuffer.ctx) === null || _projectorBuffer$ctx === void 0 ? void 0 : _projectorBuffer$ctx.loadTime) === undefined ? '' : `
-          [ load: ${((projectorBuffer === null || projectorBuffer === void 0 ? void 0 : (_projectorBuffer$ctx2 = projectorBuffer.ctx) === null || _projectorBuffer$ctx2 === void 0 ? void 0 : _projectorBuffer$ctx2.loadTime) ?? 0).toFixed(1)}ms
-          | draw: ${((projectorBuffer === null || projectorBuffer === void 0 ? void 0 : (_projectorBuffer$ctx3 = projectorBuffer.ctx) === null || _projectorBuffer$ctx3 === void 0 ? void 0 : _projectorBuffer$ctx3.drawTime) ?? 0).toFixed(1)}ms]`}`;
-          this.videoBufferResolutionElem.childNodes[0].nodeValue = videoBufferResolution;
-        }
-      }
-      if (this.settings.showFPS) {
-        const videoFrameRate = this.ambientlight.videoFrameRate;
-        const videoFPSText = `VIDEO: ${videoFrameRate.toFixed(2)} ${videoFrameRate ? `(${(1000 / videoFrameRate).toFixed(1)}ms)` : ''}`;
-        const videoDroppedFrameCount = this.ambientlight.getVideoDroppedFrameCount();
-        const videoDroppedFramesText = `VIDEO DROPPED: ${videoDroppedFrameCount}`;
-        const videoDroppedFramesColor = videoDroppedFrameCount > 0 ? '#ff3' : '#7f7';
-        let videoSyncedText = '';
-        let videoSyncedColor = '#f55';
-        if (this.settings.videoOverlayEnabled) {
-          const videoOverlay = this.ambientlight.videoOverlay;
-          videoSyncedText = `VIDEO SYNCED: ${videoOverlay !== null && videoOverlay !== void 0 && videoOverlay.isHidden ? 'NO' : 'YES'}`;
-          videoSyncedColor = videoOverlay !== null && videoOverlay !== void 0 && videoOverlay.isHidden ? '#f55' : '#7f7';
-        }
-        const ambientlightFrameRate = this.ambientlight.ambientlightFrameRate;
-        const framerateLimit = this.ambientlight.getRealFramerateLimit();
-        const ambientlightFPSText = `AMBIENT: ${ambientlightFrameRate.toFixed(2)} ${ambientlightFrameRate ? `(${(1000 / ambientlightFrameRate).toFixed(1)}ms)${framerateLimit ? ` LIMITED TO: ${framerateLimit.toFixed(2)}` : ''}` : ''}`;
-        const ambientlightFrameRateTarget = framerateLimit ? Math.min(videoFrameRate, framerateLimit) : videoFrameRate;
-        const ambientlightFPSColor = ambientlightFrameRate < ambientlightFrameRateTarget * 0.9 ? '#f55' : ambientlightFrameRate < ambientlightFrameRateTarget - 0.2 ? '#ff3' : '#7f7';
-        const ambientlightDroppedFramesText = `AMBIENT DROPPED: ${this.ambientlight.ambientlightVideoDroppedFrameCount}`;
-        const ambientlightDroppedFramesColor = this.ambientlight.ambientlightVideoDroppedFrameCount > 0 ? '#ff3' : '#7f7';
-        this.videoFPSElem.childNodes[0].nodeValue = videoFPSText;
-        this.videoDroppedFramesElem.childNodes[0].nodeValue = videoDroppedFramesText;
-        this.videoDroppedFramesElem.style.color = videoDroppedFramesColor;
-        this.videoSyncedElem.childNodes[0].nodeValue = videoSyncedText;
-        this.videoSyncedElem.style.color = videoSyncedColor;
-        this.ambientlightFPSElem.childNodes[0].nodeValue = ambientlightFPSText;
-        this.ambientlightFPSElem.style.color = ambientlightFPSColor;
-        this.ambientlightDroppedFramesElem.childNodes[0].nodeValue = ambientlightDroppedFramesText;
-        this.ambientlightDroppedFramesElem.style.color = ambientlightDroppedFramesColor;
-      }
-      if (this.settings.showFrametimes && this.settings.showFPS) {
-        const displayFrameRate = Math.max(24, this.ambientlight.displayFrameRate);
-        const videoFrameRate = this.ambientlight.videoFrameRate;
-        const displayFPSText = `DISPLAY: ${displayFrameRate.toFixed(2)} ${displayFrameRate ? `(${(1000 / displayFrameRate).toFixed(1)}ms)` : ''}`;
-        const displayFPSColor = displayFrameRate < videoFrameRate - 1 ? '#f55' : displayFrameRate < videoFrameRate - 0.2 ? '#ff3' : '#7f7';
-        this.displayFPSElem.childNodes[0].nodeValue = displayFPSText;
-        this.displayFPSElem.style.color = displayFPSColor;
-      } else if (this.displayFPSElem.childNodes[0].nodeValue !== '') {
-        this.displayFPSElem.childNodes[0].nodeValue = '';
-      }
-      this.updateFrameTimes();
-      this.updateBarDetectionDurations();
-      if ((this.settings.showBarDetectionStats || this.settings.showFPS || this.settings.showResolutions || this.settings.showFrametimes) && ((_this$FPSListElem2 = this.FPSListElem) === null || _this$FPSListElem2 === void 0 ? void 0 : _this$FPSListElem2.isConnected) === false) {
-        var _this$ambientlight$vi7;
-        (_this$ambientlight$vi7 = this.ambientlight.videoPlayerElem) === null || _this$ambientlight$vi7 === void 0 ? void 0 : _this$ambientlight$vi7.prepend(this.FPSListElem);
-      }
-    }
+    initElems() {}
+    hide() {}
+    update() {}
+    receiveVideoFrametimes() {}
+    receiveAnimationFrametimes() {}
+    addVideoFrametimes() {}
+    addAmbientFrametimes() {}
+    addBarDetectionDuration() {}
+    updateBarDetectionInfo() {}
+    updateBarDetectionImage() {}
+    async updateBarDetectionResult() {}
   }
-
   const proceduralNoiseCache = new Map();
   const getProceduralNoiseDataUrl = level => {
     const normalizedLevel = level === 3 ? 3 : level === 2 ? 2 : 1;
@@ -7589,13 +5483,7 @@ Ambient rendering budget: ${ambientlightBudgetRange[0]}ms to ${ambientlightBudge
       this.videoPlayerElem.dataset.ytalElem = 'video-player';
       this.ytdPlayerElem = videoElem.closest('ytd-player');
       this.videoContainerElem = videoElem.closest('.html5-video-container');
-      this.settingsMenuBtnParent = this.videoPlayerElem.querySelector('.ytp-right-controls, .ytp-chrome-controls > *:last-child');
-      if (!this.settingsMenuBtnParent) {
-        const error = new Error('Cannot find settingsMenuBtnParent: .ytp-right-controls, .ytp-chrome-controls > *:last-child');
-        error.details = getPageElems();
-        setWarning(`Failed to load.\n${error.message}`);
-        throw error;
-      }
+      this.settingsMenuBtnParent = null;
       this.initVideoElem(videoElem, false);
     }
     initVideoElem(videoElem, initListeners = true) {
@@ -7999,7 +5887,7 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       this.settings.displayBezelForSetting('enabled');
     }
     async checkGetImageDataAllowed() {
-      const isSameOriginVideo = !!this.videoElem.src && this.videoElem.src.indexOf(location.origin) !== -1;
+      const isSameOriginVideo = (!!this.videoElem.src && this.videoElem.src.indexOf(location.origin) !== -1) || (!this.videoElem.src && !!this.videoElem.srcObject);
       const getImageDataAllowed = !window.chrome || isSameOriginVideo || !isSameOriginVideo && this.videoElem.crossOrigin;
       if (this.videoElem.src && !getImageDataAllowed && !this.crossOriginApplied) {
         console.warn(`Detected cross origin video. Applying workaround... ${this.videoElem.src}, ${this.videoElem.crossOrigin}`);
@@ -8981,6 +6869,11 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       if (this.enableMozillaBug1606251Workaround) {
         this.containerElem.style.transform = `translateZ(${this.ambientlightFrameCount % 10}px)`;
       }
+      if (hasNewFrame && !dontDrawBuffer && this.projectorBuffer && this.projectorBuffer.elem &&
+          typeof window !== 'undefined' && window.YLG_TINT &&
+          typeof window.YLG_TINT.ingestCanvasIfNeeded === 'function') {
+        try { window.YLG_TINT.ingestCanvasIfNeeded(this.projectorBuffer.elem); } catch (_) {}
+      }
       return {
         hasNewFrame,
         detectBarSize
@@ -9157,19 +7050,8 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
 
   setErrorHandler(ex => SentryReporter.captureException(ex));
   const initVersionAndCrashOptions = wrapErrorHandler(async function initVersionAndCrashOptions() {
-    const version = getVersion();
-    setVersion(version);
-    const crashOptions = (await storage.get('crashOptions')) || defaultCrashOptions;
-    setCrashOptions(crashOptions);
-    contentScript.addMessageListener('crashOptions', newCrashOptions => {
-      setCrashOptions(newCrashOptions);
-    });
-    storage.addListener(function storageListener(changes) {
-      var _changes$crashOptions;
-      if (!((_changes$crashOptions = changes.crashOptions) !== null && _changes$crashOptions !== void 0 && _changes$crashOptions.newValue)) return;
-      const crashOptions = changes.crashOptions.newValue;
-      setCrashOptions(crashOptions);
-    });
+    setVersion(getVersion());
+    setCrashOptions(defaultCrashOptions);
   });
   let errorEvents;
   const initErrorEvents = wrapErrorHandler(function initErrorEvents() {
@@ -9199,58 +7081,34 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     const outsideYtdAppVideoElem = () => document.querySelector('html > *:not(body) video.html5-main-video, body > *:not(ytd-app) video.html5-main-video, body > video.html5-main-video');
     return !!(ytdAppPlayerVideoElem() || playerApiVideoElem() || ytPlayerManagerVideoElem() || ytdInlinePreviewPlayerVideoElem() || ytdBrowseVideoElem() || ytdMiniplayerVideoElem() || channelPlayerVideoElem() || isInShorts() || isControlledByAnotherExtension() || outsideYtdAppVideoElem());
   };
+  const checkDetachedVideo = wrapErrorHandler(function checkDetachedVideo() {
+    if (!window.ambientlight || !isWatchPageUrl()) return;
+    const videoElem = window.ambientlight.videoElem;
+    const ytdAppElem = window.ambientlight.ytdAppElem ?? document.body;
+    const isDetached = !videoElem || !(ytdAppElem !== null && ytdAppElem !== void 0 && ytdAppElem.contains(videoElem)) || !document.contains(ytdAppElem);
+    if (!isDetached) {
+      if (errorEvents && errorEvents.list.length) errorEvents.list = [];
+      return;
+    }
+    if (!document.querySelector('video')) return;
+    const newVideoElem = document.body !== ytdAppElem
+      ? document.querySelector(watchSelectors.map(selector => `ytd-app #content.ytd-app ${selector} video.html5-main-video`).join(', '))
+      : ytdAppElem.querySelector('video.html5-main-video');
+    if (!newVideoElem) return;
+    if (document.body !== ytdAppElem && newVideoElem.closest('ytd-app') !== ytdAppElem) return;
+    if (videoElem !== newVideoElem) {
+      window.ambientlight.initVideoElem(newVideoElem);
+    }
+    window.ambientlight.start();
+    if (errorEvents && errorEvents.list.length) errorEvents.list = [];
+  }, true);
   const detectDetachedVideo = () => {
-    const observer = new MutationObserver(wrapErrorHandler(function detectDetachedVideo() {
-      if (!isWatchPageUrl()) return;
-      const videoElem = ambientlight.videoElem;
-      const ytdAppElem = ambientlight.ytdAppElem ?? document.body;
-      const isDetached = !videoElem || !(ytdAppElem !== null && ytdAppElem !== void 0 && ytdAppElem.contains(videoElem)) || !document.contains(ytdAppElem);
-      if (!isDetached) {
-        if (errorEvents.list.length) {
-          errorEvents.list = [];
-        }
-        return;
-      }
-      if (!document.querySelector('video')) return;
-      const newVideoElem = document.body !== ytdAppElem ? document.querySelector(watchSelectors.map(selector => `ytd-app #content.ytd-app ${selector} video.html5-main-video`).join(', ')) : ytdAppElem.querySelector('video.html5-main-video');
-      if (!newVideoElem) {
-        logErrorEventWithPageTrees('detectDetachedVideo');
-        return;
-      }
-      if (document.body !== ytdAppElem) {
-        const newYtdAppElem = newVideoElem.closest('ytd-app');
-        if (newYtdAppElem !== ytdAppElem) {
-          var _document$documentEle, _document$documentEle2;
-          const details = {
-            documentHasOldVideo: document.contains(videoElem),
-            documentHasOldYtdApp: document.contains(ytdAppElem),
-            htmlHasOldVideo: (_document$documentEle = document.documentElement) === null || _document$documentEle === void 0 ? void 0 : _document$documentEle.contains(videoElem),
-            htmlHasOldYtdApp: (_document$documentEle2 = document.documentElement) === null || _document$documentEle2 === void 0 ? void 0 : _document$documentEle2.contains(ytdAppElem),
-            newYtdAppHasOldVideo: newYtdAppElem === null || newYtdAppElem === void 0 ? void 0 : newYtdAppElem.contains(videoElem),
-            oldYtdAppHasOldVideo: ytdAppElem === null || ytdAppElem === void 0 ? void 0 : ytdAppElem.contains(videoElem),
-            oldYtdAppTree: getNodeTreeString(ytdAppElem),
-            oldVideoTree: getNodeTreeString(videoElem)
-          };
-          logErrorEventWithPageTrees('detectDetachedYtdApp', details);
-          return;
-        }
-      }
-      if (videoElem !== newVideoElem) {
-        ambientlight.initVideoElem(newVideoElem);
-      }
-      ambientlight.start();
-      if (errorEvents.list.length) {
-        errorEvents.list = [];
-      }
-    }, true));
-    observer.observe(document, {
-      attributes: false,
-      attributeOldValue: false,
-      characterData: false,
-      characterDataOldValue: false,
-      childList: true,
-      subtree: true
-    });
+    if (window.ambientlight) {
+      window.ambientlight.syncDetachedVideo = checkDetachedVideo;
+    }
+    if (typeof window !== 'undefined' && window.YLG_NAV && typeof window.YLG_NAV.onNavigation === 'function') {
+      window.YLG_NAV.onNavigation(() => { checkDetachedVideo(); });
+    }
   };
   const waitForVideoInteraction = async videoElem => {
     if (videoElem.readyState > 2 && !videoElem.paused && !videoElem.ended) return;
@@ -9276,12 +7134,6 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     if (window.ambientlight) return true;
     if (!isWatchPageUrl()) return;
     if (!document.querySelector('video')) return;
-    const settingsMenuBtnParentSelector = ['.html5-video-player .ytp-right-controls', '.html5-video-player .ytp-chrome-controls > *:last-child'].join(', ');
-    const hasSettingsMenuBtnParent = !!document.querySelector(settingsMenuBtnParentSelector);
-    if (!hasSettingsMenuBtnParent) {
-      logErrorEventWithPageTrees(`initialize - not found yet: ${settingsMenuBtnParentSelector}`);
-      return;
-    }
     if (isEmbedPageUrl()) {
       var _document$body;
       const videoElem = document.querySelector('#player .html5-video-player .html5-video-container video.html5-main-video');
@@ -9364,6 +7216,7 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     on(document, 'yt-navigate-finish', async function onYtNavigateFinish() {
       getWatchPageViewObserver().disconnect();
       if (isWatchPageUrl()) {
+        checkDetachedVideo();
         startIfWatchPageHasVideo();
         if (!window.ambientlight.isOnVideoPage) {
           detectWatchPageVideo(ytdAppElem);
@@ -9392,49 +7245,63 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       }
     }
     if (await tryInitAmbientlight()) return;
-    try {
-      await Settings.getStoredSettingsCached();
-    } catch (ex) {
-      var _ex$message;
-      setWarning(`Your previous settings cannot be loaded. Refresh the webpage to try it again. ${'\n'}This can happen after you have updated the extension. ${'\n\n'}${ex === null || ex === void 0 ? void 0 : ex.toString()}`);
-      if (!(ex.message === 'uninstalled' || (_ex$message = ex.message) !== null && _ex$message !== void 0 && _ex$message.includes('QuotaExceededError'))) {
-        console.error(ex);
-      }
-    }
     let initializing = false;
     let tryAgain = true;
-    const observer = new MutationObserver(wrapErrorHandler(async function ytdAppObserved(mutationsList, observer) {
+    let observing = false;
+    const observer = new MutationObserver(wrapErrorHandler(async function ytdAppObserved(mutationsList, obs) {
       if (initializing) {
         tryAgain = true;
         return;
       }
-      if (window.ambientlight) {
-        observer.disconnect();
+      if (window.ambientlight || !isWatchPageUrl()) {
+        obs.disconnect();
+        observing = false;
         return;
       }
       initializing = true;
       try {
         if (await tryInitAmbientlight()) {
-          observer.disconnect();
+          obs.disconnect();
+          observing = false;
         } else {
-          while (tryAgain && !window.ambientlight) {
+          while (tryAgain && !window.ambientlight && isWatchPageUrl()) {
             tryAgain = false;
             if (await tryInitAmbientlight()) {
-              observer.disconnect();
+              obs.disconnect();
+              observing = false;
               tryAgain = false;
             }
           }
           initializing = false;
         }
       } catch (ex) {
-        observer.disconnect();
+        obs.disconnect();
+        observing = false;
         throw ex;
       }
     }, true));
-    observer.observe(observerTarget, {
-      childList: true,
-      subtree: true
-    });
+    const armWatchObserver = () => {
+      if (window.ambientlight) {
+        if (observing) { observer.disconnect(); observing = false; }
+        return;
+      }
+      if (!isWatchPageUrl()) {
+        if (observing) { observer.disconnect(); observing = false; }
+        return;
+      }
+      tryInitAmbientlight().then(ready => {
+        if (ready || window.ambientlight || !isWatchPageUrl()) {
+          if (observing) { observer.disconnect(); observing = false; }
+          return;
+        }
+        if (!observing) {
+          observing = true;
+          observer.observe(observerTarget, { childList: true, subtree: true });
+        }
+      });
+    };
+    on(document, 'yt-navigate-finish', armWatchObserver, undefined, true);
+    armWatchObserver();
   };
   const onLoad = wrapErrorHandler(async function onLoadCallback() {
     if (window.ambientlight !== undefined) return;

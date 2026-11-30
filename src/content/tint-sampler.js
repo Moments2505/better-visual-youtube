@@ -1,18 +1,21 @@
 /**
  * YouTube Liquid Glass - tint-sampler (Lead-owned).
- * Samples the ACTIVE video frame (or the first visible thumbnail off the watch
- * page) and derives one usable surface colour for the glass tint.
+ * Samples the ACTIVE video frame (or consumes frames pushed through the
+ * unified Ambient Single Frame Bus, or falls back to the first visible
+ * thumbnail off the watch page) and derives one usable surface colour.
  *
  * Contract: window.YLG_TINT
- *   init(settings)   install / reconfigure; idempotent
- *   teardown()       cancel every timer/observer/listener
- *   sample()         force one sample now (returns {r,g,b} or null)
- *   color()          last adjusted colour {r,g,b} or null
+ *   init(settings)           install / reconfigure; idempotent
+ *   teardown()               cancel every timer/observer/listener
+ *   sample()                 force one sample now (returns {r,g,b} or null)
+ *   ingestFrameColor(r,g,b)  consume off-main-thread RGB from Ambient worker (0 readback)
+ *   ingestCanvasIfNeeded(el) sample from tiny downscaled Ambient buffer when due
+ *   isFedByAmbient()         true while Ambient Frame Bus has delivered a fresh colour
+ *   color()                  last adjusted colour {r,g,b} or null
+ *   stats()                  { externalHits, localReads, fedByAmbient }
  *
- * It writes NOTHING to storage and never styles the video. The caller decides
- * what to do with the colour; bootstrap mirrors it into the tint custom
- * property. Sampling fails closed (returns null) for protected media and for
- * cross-origin images whose canvas read throws.
+ * It writes NOTHING to storage and never styles the video. Sampling fails
+ * closed (returns null) for protected media and cross-origin images.
  */
 (function () {
   "use strict";
@@ -27,14 +30,28 @@
   var rvfcId = null;
   var last = null;
   var lastRun = 0;
+  var lastExternalAt = 0;
+  var externalHits = 0;
+  var localReads = 0;
   var inFlight = false;
   var lastPointerAt = 0;
   var canvas = null;
   var ctx = null;
   var allowThumbFallback = false;
-  var MIN_INTERVAL = 700;      // ≤ ~1.4 Hz; a colour wash does not need more
-  var ASYNC_MIN_INTERVAL = 1500; // lighter ~0.67 Hz async budget during active playback
+  var MIN_INTERVAL = 700;          // ≤ ~1.4 Hz; a colour wash does not need more
+  var ASYNC_MIN_INTERVAL = 1500;   // lighter ~0.67 Hz async budget during active playback
+  var EXTERNAL_TTL = 3500;         // suppress duplicate video capture while Ambient feeds frames
+
   function onPointerMove() { lastPointerAt = Date.now(); }
+  function isFedByAmbient() {
+    return lastExternalAt > 0 && (Date.now() - lastExternalAt) < EXTERNAL_TTL;
+  }
+  function cancelLocalRvfc() {
+    if (video && rvfcId !== null && video.cancelVideoFrameCallback) {
+      try { video.cancelVideoFrameCallback(rvfcId); } catch (e) {}
+    }
+    rvfcId = null;
+  }
   var firstVisibleThumb = function () {
     var list = document.querySelectorAll(
       "ytd-rich-item-renderer ytd-thumbnail img, ytd-video-renderer ytd-thumbnail img, " +
@@ -112,6 +129,7 @@
     } catch (e) {
       return null;                        // tainted canvas / protected media
     }
+    if (isVideo) localReads++;
     return colorFromPixels(data);
   }
 
@@ -120,18 +138,57 @@
     try { root.dispatchEvent(new CustomEvent("ylg-tint", { detail: color })); } catch (e) {}
   }
 
+  function isInteracting() {
+    var docEl = document.documentElement;
+    if (docEl && docEl.getAttribute &&
+        (docEl.getAttribute("data-ylg-scrubbing") === "1" || docEl.getAttribute("data-ylg-player-transition") === "1")) {
+      return true;
+    }
+    if (video && video.seeking) return true;
+    return !!document.querySelector(
+      '.ytp-progress-bar-container:hover, .ytp-volume-area:hover, [data-ylg-dragging="1"]'
+    );
+  }
+
+  /** Single Frame Bus entry #1: zero-readback RGB computed by Ambient BarDetection worker. */
+  function ingestFrameColor(r, g, b) {
+    if (!active || document.hidden) return null;
+    if (typeof r !== "number" || typeof g !== "number" || typeof b !== "number") return null;
+    var now = Date.now();
+    lastExternalAt = now;
+    lastRun = now;
+    externalHits++;
+    cancelLocalRvfc();
+    if (!usable(r, g, b)) return last;
+    var col = adjust(r, g, b);
+    publish(col);
+    return col;
+  }
+
+  /** Single Frame Bus entry #2: sample tiny already-downscaled Ambient buffer when due. */
+  function ingestCanvasIfNeeded(srcCanvas) {
+    if (!active || !srcCanvas || document.hidden) return null;
+    var now = Date.now();
+    if (now - lastPointerAt < 450) return last;
+    if (now - lastRun < ASYNC_MIN_INTERVAL) return last;
+    if (isInteracting()) return last;
+    lastRun = now;
+    lastExternalAt = now;
+    externalHits++;
+    cancelLocalRvfc();
+    var col = readFrom(srcCanvas, false);
+    if (col) publish(col);
+    return col;
+  }
+
   function sample() {
     if (!active) return null;
     var now = Date.now();
     // rVFC can call this at the video's frame rate. Bound every attempt,
     // including skipped hover/seeking samples, so direct manipulation never
-    // turns the global selector into per-frame work. The last colour remains
-    // visible; decorative tint resumes within the next sampling interval.
+    // turns the global selector into per-frame work.
     if (now - lastRun < MIN_INTERVAL) return last;
     lastRun = now;
-    // Canvas video readback may synchronize with the GPU. Retain the last
-    // surface colour during hover previews as well as dragging. This gate is
-    // independent of Motion effects: even a stationary UI can be seeking.
     if ((video && video.seeking) || document.querySelector(
       '.ytp-progress-bar-container:hover, .ytp-volume-area:hover, [data-ylg-dragging="1"]')) return last;
     var color = null;
@@ -149,6 +206,7 @@
 
   function sampleAsync() {
     if (!active || inFlight || document.hidden) return;
+    if (isFedByAmbient()) return;
     var now = Date.now();
     if (now - lastPointerAt < 450) return;
     if (now - lastRun < ASYNC_MIN_INTERVAL) return;
@@ -173,6 +231,7 @@
               c.clearRect(0, 0, W, H);
               c.drawImage(bmp, 0, 0, W, H);
               data = c.getImageData(0, 0, W, H).data;
+              localReads++;
             }
           } catch (e1) { data = null; }
           try { if (bmp.close) bmp.close(); } catch (e2) {}
@@ -211,28 +270,27 @@
     if (next === video) return;
     unbindVideo();
     video = next;
-    if (video && video.requestVideoFrameCallback) {
+    if (video && video.requestVideoFrameCallback && !isFedByAmbient()) {
       var tick = function () {
         rvfcId = null;
-        if (!active || !video) return;
+        if (!active || !video || isFedByAmbient()) return;
         if (typeof root.createImageBitmap === "function") sampleAsync();
         else sample();
-        if (!document.hidden && video && !video.paused) rvfcId = video.requestVideoFrameCallback(tick);
+        if (!document.hidden && video && !video.paused && !isFedByAmbient()) {
+          rvfcId = video.requestVideoFrameCallback(tick);
+        }
       };
       rvfcId = video.requestVideoFrameCallback(tick);
     }
   }
 
   function unbindVideo() {
-    if (video && rvfcId !== null && video.cancelVideoFrameCallback) {
-      try { video.cancelVideoFrameCallback(rvfcId); } catch (e) {}
-    }
-    rvfcId = null;
+    cancelLocalRvfc();
     video = null;
   }
 
   function onVisibility() {
-    if (!document.hidden) sample();
+    if (!document.hidden && !isFedByAmbient()) sample();
   }
 
   function init(settings) {
@@ -241,13 +299,13 @@
     var syncOn = !!(settings && settings.enabled !== false && amb.enabled !== false && amb.glassSync === true);
     allowThumbFallback = mediaOn;
     if (!mediaOn && !syncOn) { teardown(); return; }
-    if (active) { bindVideo(); sample(); return; }
+    if (active) { bindVideo(); if (!isFedByAmbient()) sample(); return; }
     active = true;
     bindVideo();
-    // Slow safety net: covers pause/seek/thumbnail pages and browsers without
-    // rVFC. It never draws more than once per MIN_INTERVAL.
+    // Slow safety net: covers pause/seek/thumbnail pages, Ambient-off fallback,
+    // and browsers without rVFC. Skips local video capture while Ambient Bus feeds frames.
     timer = setInterval(function () {
-      if (document.hidden) return;
+      if (document.hidden || isFedByAmbient()) return;
       bindVideo();
       if (rvfcId !== null && video && video.isConnected !== false && !video.paused && !video.ended) return;
       if (typeof root.createImageBitmap === "function") sampleAsync();
@@ -255,10 +313,7 @@
     }, 1200);
     document.addEventListener("pointermove", onPointerMove, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
-    // The existing 1200ms safety timer already rebinds recycled video nodes.
-    // Do not rediscover the player (including visibility/layout reads) for
-    // every caption, time label, seek preview or volume mutation on the page.
-    sample();
+    if (!isFedByAmbient()) sample();
   }
 
   function teardown() {
@@ -270,6 +325,9 @@
     unbindVideo();
     last = null;
     lastRun = 0;
+    lastExternalAt = 0;
+    externalHits = 0;
+    localReads = 0;
     inFlight = false;
     lastPointerAt = 0;
   }
@@ -278,6 +336,10 @@
     init: init,
     teardown: teardown,
     sample: sample,
-    color: function () { return last; }
+    ingestFrameColor: ingestFrameColor,
+    ingestCanvasIfNeeded: ingestCanvasIfNeeded,
+    isFedByAmbient: isFedByAmbient,
+    color: function () { return last; },
+    stats: function () { return { externalHits: externalHits, localReads: localReads, fedByAmbient: isFedByAmbient() }; }
   };
 })();

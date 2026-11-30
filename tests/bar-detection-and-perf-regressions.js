@@ -133,6 +133,9 @@ test("Watch worker detects limited-range studio-black (rgb 16,16,16) + noisy com
     `expected ~12.5% horizontal studio-black bar, got ${JSON.stringify(res.horizontalBarSizeInfo)}`
   );
   assert.equal(res.verticalBarSizeInfo.percentage, 0);
+  // Single Frame Bus: worker computes interior frameColor excluding the detected 21:9 studio-black bars
+  assert.ok(res.frameColor && res.frameColor.b > 170 && res.frameColor.g > 130 && res.frameColor.r > 100,
+    `expected cool interior RGB excluding dark bars, got ${JSON.stringify(res.frameColor)}`);
 });
 
 test("Watch worker detects 21:9 bars even when 40% of active scene touching the bar is dark shadow/night sky", async () => {

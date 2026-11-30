@@ -8,7 +8,7 @@ A fresh look for YouTube, with transparent glass surfaces, colour that follows y
 
 Free and open source, made for desktop Microsoft Edge and Google Chrome.
 
-**Latest release: [0.8.9](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.8.9).** Restores reliable Ambient Light resume across background tab switches, extension reloads, and Normal ↔ Theater mode transitions, and eliminates hover stutter along the bottom-right edge of the Watch video info panel (`getBoundingClientRect` `40 → 1`, `querySelector` `40 → 0`, zero steady-state layout/style recalcs, smooth shrinking-edge reclaim). [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.8.9.md)
+**Latest release: [0.9.0](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.9.0).** System-level Ambient Light unification: slims `vendor/ambient/content.css` by `-95.6%` (`531 → 49` rules), deletes dead `vendor/ambient/content.js`, strips dead upstream menu/FPS/theming modules (`vendor/ambient/` `-52.8%`, release ZIP `-15.1%`), moves the Ambient bridge to zero-storage RAM sync (`LayoutDuration` `-82.4%`, `TaskDuration` `-39.4%`), and adds a Single Frame Bus feeding `tint-sampler.js` directly from Ambient's worker/buffer with zero duplicate video reads. [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.9.0.md)
 
 ## A little more depth
 

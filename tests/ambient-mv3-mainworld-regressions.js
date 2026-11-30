@@ -119,9 +119,9 @@ test("static 753 KB vendor/ambient/images/noise-{1,2,3}.png files and images dir
 });
 
 test("vendor/ambient sources contain zero references to images/noise-*.png or vendor/ambient/ baseUrl", () => {
+  assert.equal(fs.existsSync(path.join(root, "vendor/ambient/content.js")), false, "dead vendor/ambient/content.js must stay deleted");
   for (const rel of [
     "vendor/ambient/content-main.js",
-    "vendor/ambient/content.js",
     "vendor/ambient/injected.js",
     "vendor/ambient/content.css"
   ]) {
@@ -476,9 +476,11 @@ test("vendor/ambient/content.css has ZERO unscoped selectors affecting YouTube w
   }
 
   const ruleHeaders = collectRuleSelectors(css);
-  assert.ok(ruleHeaders.length > 200, "must parse all rule blocks in vendor/ambient/content.css");
+  assert.ok(ruleHeaders.length >= 25 && ruleHeaders.length < 100, "slimmed vendor/ambient/content.css must stay compact (25..99 rules, got " + ruleHeaders.length + ")");
+  assert.ok(Buffer.byteLength(css, "utf8") < 20000, "slimmed vendor/ambient/content.css must stay under 20 KB");
+  assert.doesNotMatch(css, /ytpa-ambientlight-settings|--ytal-filter-shadow|ytd-live-chat-frame/, "dead menu/drop-shadow/live-chat rules must stay removed");
 
-  const allowedScopePattern = /(?:data-ambientlight-|\.ambientlight|\.ytpa-ambientlight|\.ytp-ambientlight|\.ytal-)/;
+  const allowedScopePattern = /(?:data-ambientlight-|\.ambientlight|\.ytal-)/;
   const violations = [];
   for (const header of ruleHeaders) {
     for (const sel of splitTopLevelCommas(header)) {
@@ -491,85 +493,15 @@ test("vendor/ambient/content.css has ZERO unscoped selectors affecting YouTube w
   assert.doesNotMatch(css, /\.no-animation\b/, "unscoped .no-animation must be replaced with .ytal-no-animation");
 });
 
-test("vendor/ambient/content.js performs zero cross-origin <link>/<script>/import() injections and stays idle when disabled", async () => {
-  const raw = read("vendor/ambient/content.js");
-  const codeOnly = stripJsComments(raw);
-
-  assert.doesNotMatch(codeOnly, /chrome\.runtime\.getURL/, "executable code in content.js must not call chrome.runtime.getURL");
-  assert.doesNotMatch(codeOnly, /createElement\(\s*['"](?:link|script)['"]\s*\)/, "content.js must not create <link> or <script> tags");
-  assert.doesNotMatch(codeOnly, /document\.head/, "content.js must not touch document.head");
-  assert.doesNotMatch(codeOnly, /\bimport\s*\(/, "content.js must not dynamically import() chrome-extension:// modules");
-
-  let releaseGate;
-  const gatePromise = new Promise(resolve => { releaseGate = resolve; });
-  const createdElements = [];
-  const docListeners = [];
-  let storageGets = 0;
-  let getUrlCalls = 0;
-
-  const sandbox = {
-    console,
-    Error,
-    JSON,
-    Math,
-    Object,
-    Promise,
-    Set,
-    Map,
-    WeakMap,
-    Symbol,
-    Uint8Array,
-    crypto: { getRandomValues: arr => arr },
-    setTimeout,
-    clearTimeout,
-    location: { pathname: "/watch", href: "https://www.youtube.com/watch?v=1" },
-    navigator: { userAgent: "Mozilla/5.0 Chrome/125.0.0.0" },
-    YLG_AMBIENT_VENDOR: {
-      waitUntilEnabled: () => gatePromise
-    },
-    chrome: {
-      runtime: {
-        id: "ext-id",
-        getManifest: () => ({ version: "0.4.80" }),
-        getURL: () => { getUrlCalls++; return "chrome-extension://ext-id/x"; }
-      },
-      storage: {
-        local: {
-          get(_keys, cb) { storageGets++; cb({}); },
-          set(_items, cb) { if (cb) cb(); },
-          onChanged: { addListener() {}, removeListener() {} }
-        }
-      }
-    },
-    document: {
-      readyState: "loading",
-      documentElement: null,
-      head: null,
-      body: null,
-      createElement(tag) { createdElements.push(tag); return { style: {} }; },
-      addEventListener(type, fn) { docListeners.push(type); void fn; },
-      removeEventListener() {},
-      dispatchEvent() { return true; }
-    }
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(raw, sandbox);
-
-  await Promise.resolve();
-  assert.equal(sandbox.__YLG_AMBIENT_LOADER_RELEASED__, false, "loader must remain unreleased while Ambient is disabled");
-  assert.ok(sandbox.__YLG_AMBIENT_LOADER_READY__ && typeof sandbox.__YLG_AMBIENT_LOADER_READY__.then === "function");
-  assert.equal(docListeners.length, 0, "disabled content.js must register zero document listeners");
-  assert.equal(storageGets, 0, "disabled content.js must perform zero chrome.storage reads");
-  assert.equal(createdElements.length, 0, "disabled content.js must create zero DOM elements");
-
-  // Enable Ambient and verify loader resolves cleanly with zero DOM/URL injections
-  releaseGate();
-  await sandbox.__YLG_AMBIENT_LOADER_READY__;
-  assert.equal(sandbox.__YLG_AMBIENT_LOADER_RELEASED__, true, "loader must mark itself released once enabled");
-  assert.equal(createdElements.length, 0, "enabled content.js must still create zero <link>/<script> DOM tags");
-  assert.equal(getUrlCalls, 0, "enabled content.js must never call chrome.runtime.getURL");
+test("dead vendor/ambient/content.js loader is deleted and content-main.js performs zero cross-origin DOM injections", () => {
+  assert.equal(fs.existsSync(path.join(root, "vendor/ambient/content.js")), false, "vendor/ambient/content.js must be deleted");
+  const manifest = JSON.parse(read("manifest.json"));
+  const isolated = manifest.content_scripts.find(cs => cs.world !== "MAIN");
+  assert.equal(isolated.js.includes("vendor/ambient/content.js"), false, "manifest must not reference removed content.js");
+  assert.equal(isolated.js.includes("vendor/ambient/content-main.js"), true, "manifest must load content-main.js directly");
+  const mainCode = stripJsComments(read("vendor/ambient/content-main.js"));
+  assert.doesNotMatch(mainCode, /createElement\(\s*['"](?:link|script)['"]\s*\)/, "content-main.js must not inject <link>/<script> tags");
+  assert.doesNotMatch(mainCode, /\bimport\s*\(/, "content-main.js must not dynamically import() modules");
 });
 
 test("vendor/ambient/content-main.js gates startup on YLG_AMBIENT_VENDOR.waitUntilEnabled() and DOMContentLoaded with zero disabled listeners", async () => {

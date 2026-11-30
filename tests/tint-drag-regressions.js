@@ -32,4 +32,25 @@ assert.equal(reads,beforeHover.reads,"continuous hover never reads video pixels"
 assert.equal(w.YLG_TINT.color(),beforeHover.color,"the last tint remains visible throughout hover");
 hover=null;w.YLG_TINT.sample();assert.equal(reads,beforeHover.reads,"hover exit does not bypass the attempt budget");
 time+=700;w.YLG_TINT.sample();assert.equal(reads,beforeHover.reads+1,"tint resumes within one normal interval after hover exit");
-w.YLG_TINT.teardown();assert.equal(timers.size,0);console.log("PASS tint skips GPU readback during drag/seeking, resumes and cleans up without a global mutation observer");
+// Single Frame Bus: ingestFrameColor feeds tint with 0 local reads & cancels duplicate rVFC
+const readsBeforeBus=reads;
+time+=200;
+const fed=w.YLG_TINT.ingestFrameColor(220,120,40);
+assert.ok(fed&&fed.r>fed.b,"ingestFrameColor publishes adjusted warm colour");
+assert.equal(w.YLG_TINT.isFedByAmbient(),true,"tint reports active Ambient Frame Bus feed");
+assert.equal(frame,null,"redundant video.requestVideoFrameCallback must be cancelled while Ambient feeds frames");
+assert.equal(reads,readsBeforeBus,"ingestFrameColor must perform 0 local video canvas reads");
+// Safety net timer skips redundant reads while Ambient feed is fresh
+for(const fn of timers.values()) fn();
+assert.equal(reads,readsBeforeBus,"safety timer must skip local video capture while fed by Ambient");
+// Downscaled Ambient buffer ingest respects throttle and does not count as full-video localRead
+time+=1600;
+const bufCol=w.YLG_TINT.ingestCanvasIfNeeded({width:64,height:36});
+assert.ok(bufCol&&w.YLG_TINT.isFedByAmbient());
+assert.equal(w.YLG_TINT.stats().externalHits,2);
+// After EXTERNAL_TTL (3500ms) with no Ambient frames, local fallback seamlessly resumes
+time+=4000;
+assert.equal(w.YLG_TINT.isFedByAmbient(),false);
+w.YLG_TINT.sample();
+assert.equal(reads,readsBeforeBus+2,"local fallback resumes once Ambient feed stops");
+w.YLG_TINT.teardown();assert.equal(timers.size,0);console.log("PASS tint skips GPU readback during drag/seeking, consumes Ambient Single Frame Bus with 0 duplicate video reads, and cleans up");

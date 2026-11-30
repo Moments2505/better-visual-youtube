@@ -467,10 +467,10 @@ check("donation artwork is not shipped",
   !fs.existsSync(path.join(vendorAmbient, "images", "donate.svg")));
 check("manifest does not reference donation artwork",
   fs.readFileSync(path.join(ROOTC, "manifest.json"), "utf8").indexOf("donate") === -1);
-// The menu still renders its feedback row, which shares the header class.
-check("feedback row survives the donation removal",
-  vendorJs.indexOf("ytpa-feedback-link") !== -1 &&
-  vendorCss.indexOf(".ytpa-menuitem--header {") !== -1);
+// The entire hidden upstream player settings menu is stripped in the unified core.
+check("upstream player settings menu is completely stripped",
+  vendorJs.indexOf("ytpa-feedback-link") === -1 &&
+  vendorCss.indexOf(".ytpa-menuitem--header") === -1);
 
 /* ====== v1.3.0: liquid-glass lens on the player control pills ============== */
 const opticsJs = fs.readFileSync(path.join(ROOTC, "src", "glass", "glass-optics.js"), "utf8");

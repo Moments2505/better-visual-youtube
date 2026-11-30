@@ -734,7 +734,7 @@ test("reset clears stale vendor storage overrides while saving defaults synchron
     assert.ok(removed.includes(key), "reset must remove vendor override " + key);
   }
 });
-for (const file of ["vendor/ambient/content.js", "vendor/ambient/content-main.js"]) {
+for (const file of ["vendor/ambient/content-main.js"]) {
   test(`${file}: no configured Sentry DSN or persistent crash reporter identity path`, () => {
     const text = source(file);
     assert.doesNotMatch(text, /https?:\/\/[^\s'"`]*sentry\.(?:io|com)/i);

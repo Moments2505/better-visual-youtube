@@ -1,5 +1,14 @@
 # Changelog / Lịch sử thay đổi
 
+## 0.9.0 — 2026-12-01
+
+### Architecture & System-Level Performance / Kiến trúc & Tối ưu cấp hệ thống
+- **Unified Ambient Light core, zero-storage RAM bridge, slim CSS, and Single Frame Bus** (`vendor/ambient/content.css`, `vendor/ambient/content-main.js`, `src/ambient/ambient-vendor-bridge.js`, `src/content/tint-sampler.js`, `manifest.json`, deleted `vendor/ambient/content.js`):
+  - Replaced bloated `vendor/ambient/content.css` (`244.3 KB` / `531` rules) with a scoped `10.7 KB` (`49`-rule) core stylesheet (`-95.6%` bytes / `-90.8%` rules), deleted dead `vendor/ambient/content.js` (`39.7 KB`), and stripped the hidden upstream settings menu (`74.1 KB`), FPS overlay (`46.9 KB`), and conflicting theme/live-chat observers (`9.9 KB`) from `vendor/ambient/content-main.js` (`449.4 KB` → `326.0 KB`, `10` → `5` `MutationObserver` instances) while keeping WebGL/2D projectors, HDR `VideoFrame`, `BarDetection`, procedural noise, and Chromium workarounds intact (`vendor/ambient/` `-52.8%`, release ZIP `353,816` → `300,456` bytes / `-15.1%`).
+  - Converted `src/ambient/ambient-vendor-bridge.js` to pure in-memory sync (**0 `chrome.storage` reads/writes/removes**), removed the `document`-wide subtree `MutationObserver` in `detectDetachedVideo()` and idle Home/Search `ytd-app` observer in `loadAmbientlight()`, and cut offline Edge Watch-page 80-cycle `LayoutDuration` by `-82.4%` (`41.03 ms` → `7.23 ms`), `RecalcStyleDuration` by `-13.7%` (`65.78 ms` → `56.79 ms`), and `TaskDuration` by `-39.4%` (`108.86 ms` → `65.96 ms`).
+  - Added a **Single Frame Bus** computing interior `frameColor` off-main-thread inside `BarDetection`'s `workerCode$1` (plus throttled `projectorBuffer` fallback in `drawAmbientlight()`) and feeding `YLG_TINT.ingestFrameColor()` / `ingestCanvasIfNeeded()`, cancelling `tint-sampler.js`'s duplicate `requestVideoFrameCallback` and `createImageBitmap(video)` reads while Ambient is active.
+- **Hợp nhất lõi Ambient Light cấp hệ thống, cầu nối thuần RAM 0 storage, tinh gọn CSS & Single Frame Bus**: Rút gọn `vendor/ambient/content.css` từ `244.3 KB` (`531` rules) xuống `10.7 KB` (`49` rules, `-95.6%`), xóa tệp chết `vendor/ambient/content.js` (`39.7 KB`), loại bỏ menu ẩn/lớp phủ FPS/observer theme xung đột trong `vendor/ambient/content-main.js` (`449.4 KB` → `326.0 KB`, giảm `MutationObserver` `10` → `5`, gói ZIP giảm từ `353,816` xuống `300,456` bytes / `-15.1%`), chuyển cầu nối sang thuần RAM (**0 lượt đọc/ghi `chrome.storage`**), và nối **Single Frame Bus** tính `frameColor` ngay trong worker `BarDetection` để cấp trực tiếp cho `tint-sampler.js` mà không đọc trùng khung hình video (giảm `LayoutDuration` `-82.4%`, `RecalcStyleDuration` `-13.7%`, `TaskDuration` `-39.4%` trên Edge Chromium ngoại tuyến).
+
 ## 0.8.9 — 2026-11-30
 
 ### Fixes & Interaction Performance / Sửa lỗi & Hiệu năng tương tác
