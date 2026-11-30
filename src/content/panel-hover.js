@@ -25,6 +25,7 @@
   }
   function syncExpanded(panel) {
     if (!panel || !panel.querySelector) return false;
+    if (panel.tagName !== "YTD-WATCH-METADATA" && panel.id !== "metadata") return false;
     var expanded = !!panel.querySelector("#description-inline-expander[is-expanded]");
     if (panel.setAttribute && panel.removeAttribute) {
       if (expanded) panel.setAttribute("data-ylg-desc-expanded", "1");
@@ -174,7 +175,14 @@
     if (resizeObserver) resizeObserver.disconnect();
   }
   function onScroll() { invalidateGeometry(); schedule(); }
-  function onResize() { invalidateGeometry(); schedule(); }
+  function onResize() {
+    invalidateGeometry();
+    if (!point && !keyboard) return;
+    try {
+      if (document.querySelector && document.querySelector('[data-ylg-description-motion="1"]')) return;
+    } catch (_) {}
+    schedule();
+  }
   function onClick() { invalidateGeometry(); schedule(); }
   function changed() { dirty = true; invalidateGeometry(); schedule(); }
   function modeChanged() {
@@ -182,7 +190,7 @@
     else changed();
   }
   function ended(event) {
-    if (event.propertyName === "transform") {
+    if (event.propertyName === "transform" && panels.indexOf(event.target) >= 0) {
       invalidateGeometry();
       if (event.target !== selected && leaving.has(event.target)) finish(event.target);
     }

@@ -184,8 +184,7 @@ html[data-ylg-enabled="true"][data-ylg-theme="dark"] .ylg-glass:not([data-ylg-le
 /* Video-card hover material: cheap - tint + blur only on hover, never persistent.
    (Selector applied by A3's .ylg-card; kept here as the engine's card contract.) */
 html[data-ylg-enabled="true"] .ylg-card {
-  transition: transform var(--ylg-dur-base) var(--ylg-ease-glass),
-              box-shadow var(--ylg-dur-base) var(--ylg-ease-glass);
+  transition: transform var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, var(--ylg-ease-glass));
 }
 html[data-ylg-enabled="true"] .ylg-card:hover {
   transform: translateY(-2px);

@@ -59,7 +59,7 @@
       description.setAttribute("data-ylg-description-motion", "1");
       try {
         var run = description.animate([{ height: before + "px" }, { height: after + "px" }],
-          { duration: 360, easing: "cubic-bezier(0.4,0,0.2,1)", fill: "none" });
+          { duration: 360, easing: "linear(0, 0.0302, 0.1024, 0.1958, 0.2967, 0.3964, 0.4899, 0.5744, 0.6489, 0.7131, 0.7677, 0.8134, 0.8512, 0.8822, 0.9073, 0.9276, 0.9438, 0.9566, 0.9668, 0.9747, 0.9809, 0.9856, 0.9893, 0.9921, 0.9942, 0.9958, 0.997, 0.9979, 1)", fill: "none" });
         animation = run;
         run.onfinish = run.oncancel = function () { if (animation === run) clear(); };
       } catch (_) { clear(); }

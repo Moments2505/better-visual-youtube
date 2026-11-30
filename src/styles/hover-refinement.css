@@ -5,16 +5,19 @@ html[data-ylg-enabled="true"][data-ylg-hover="on"][data-ylg-optics="on"][data-yl
   transform: none;
   z-index: 3;
   isolation: isolate;
-  transition: transform 420ms cubic-bezier(.22,.61,.36,1);
+  transition: transform var(--ylg-spring-exit-dur, 440ms) var(--ylg-spring-exit, cubic-bezier(0.4, 0, 0.2, 1));
 }
 html[data-ylg-enabled="true"][data-ylg-hover="on"][data-ylg-optics="on"][data-ylg-panel-controller="on"] ytd-watch-flexy :is(ytd-watch-metadata, ytd-comments, #secondary).ylg-glass[data-ylg-level="panel"][data-ylg-panel-active="1"] {
   transform: scale(calc(1 + (var(--ylg-hover-scale, 1.028) - 1) * .4));
   z-index: 32;
+  transition: transform var(--ylg-spring-smooth-dur, 420ms) var(--ylg-spring-smooth, cubic-bezier(0.22, 1, 0.36, 1));
 }
 html[data-ylg-enabled="true"][data-ylg-hover="on"][data-ylg-optics="on"][data-ylg-panel-controller="on"] ytd-watch-flexy :is(ytd-watch-metadata, ytd-comments, #secondary).ylg-glass[data-ylg-level="panel"][data-ylg-panel-leaving="1"] {
   z-index: 31;
 }
-html[data-ylg-enabled="true"][data-ylg-motion="on"][data-ylg-hover="on"][data-ylg-optics="on"][data-ylg-panel-controller="on"]:not([data-ylg-lowfx="true"]) ytd-watch-flexy ytd-watch-metadata.ylg-glass[data-ylg-level="panel"] {
+/* Keep only the compact collapsed metadata card prewarmed; avoid toggling
+   will-change on/off across giant comments/sidebar trees (prevents Layerize churn). */
+html[data-ylg-enabled="true"][data-ylg-motion="on"][data-ylg-hover="on"][data-ylg-optics="on"][data-ylg-panel-controller="on"]:not([data-ylg-lowfx="true"]) ytd-watch-flexy ytd-watch-metadata.ylg-glass[data-ylg-level="panel"]:not([data-ylg-desc-expanded="1"]) {
   will-change: transform;
 }
 /* Dissolve #primary and #below wrapper stacking contexts so metadata, comments,
@@ -58,6 +61,8 @@ html[data-ylg-enabled="true"][data-ylg-hover="off"] .ytp-scrubber-button::before
 }
 html[data-ylg-enabled="true"][data-ylg-hover="off"] .ytp-chrome-bottom .ytp-button:not(.ytp-play-button) svg {
   animation: none !important;
+  translate: none !important;
+  transition: none !important;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="off"] :is(ytd-watch-metadata, ytd-comments, #secondary).ylg-glass[data-ylg-level="panel"] {
   transform: none !important;
@@ -75,6 +80,7 @@ html[data-ylg-enabled="true"]:is([data-ylg-motion="off"], [data-ylg-hover="off"]
 }
 html[data-ylg-enabled="true"][data-ylg-motion="off"] .ylg-chip {
   transform: none !important;
+  scale: 1 !important;
 }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"] :is(ytd-watch-metadata, ytd-comments, #secondary).ylg-glass[data-ylg-level="panel"] {

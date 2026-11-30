@@ -310,6 +310,7 @@ test("Feature #5 Shorts Vertical Glow mounts #ylg-shorts-glow only on /shorts wh
   assert.equal(A.stats().shorts.mounted, true);
   const canvas = shortsHost.children.find((c) => c.id === "ylg-shorts-glow");
   assert.ok(canvas, "#ylg-shorts-glow canvas must be mounted inside ytd-shorts");
+  assert.equal(doc.documentElement.getAttribute("data-ylg-shorts-glow"), "1", "root data-ylg-shorts-glow must activate when Shorts glow mounts");
   assert.ok(canvas._ops.includes("draw"), "canvas should draw video frame upscaled");
 
   routeMode = "normal";
@@ -323,6 +324,7 @@ test("Feature #5 Shorts Vertical Glow mounts #ylg-shorts-glow only on /shorts wh
   }
   assert.equal(A.stats().shorts.active, false);
   assert.equal(A.stats().shorts.mounted, false, "canvas must unmount immediately when leaving /shorts");
+  assert.equal(doc.documentElement.getAttribute("data-ylg-shorts-glow"), null, "root data-ylg-shorts-glow must clear when leaving /shorts");
   A.teardown();
   assert.equal(timers.size, 0, "teardown must clear all timers");
 });

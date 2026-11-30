@@ -113,6 +113,10 @@ test("stale exit callbacks cannot finish a newer exit on the same panel",()=>{
   stale();assert.equal(w.metadata.hasAttribute("data-ylg-panel-leaving"),true);
   w.emit("transitionend",{target:w.metadata,propertyName:"opacity"});assert.equal(w.metadata.hasAttribute("data-ylg-panel-leaving"),true);
   w.emit("transitionend",{target:w.metadata,propertyName:"transform"});assert.equal(w.metadata.hasAttribute("data-ylg-panel-leaving"),false);
+  // Unrelated descendant transform transitionend must not wipe cached panel geometry.
+  w.move(w.comments,500,500);w.flush();const readsBefore=w.stats().reads;
+  w.emit("transitionend",{target:{id:"unrelated-child"},propertyName:"transform"});
+  w.move(w.comments,500,510);assert.equal(w.frames.size,0);assert.equal(w.stats().reads,readsBefore);
 });
 test("half-scaled recommendations use their fixed right edge and new geometry after scrolling",()=>{
   const w=world();w.secondary.scale=1.024;

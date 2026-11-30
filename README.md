@@ -8,7 +8,7 @@ A fresh look for YouTube, with transparent glass surfaces, colour that follows y
 
 Free and open source, made for desktop Microsoft Edge and Google Chrome.
 
-**Latest release: [0.8.6](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.8.6).** Restyles the Watch player's chapter pill button (`In this video` / `Trong video này`) with the unified Liquid Glass capsule material and removes the `32×32` inner hover ring, building on 0.8.5's Deep Space background and 0.8.0–0.8.4 upgrades. [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.8.6.md)
+**Latest release: [0.8.7](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.8.7).** Unifies Main Web, Watch Panels, Player Controls, and Popup animations on ColorOS-inspired critically-damped `linear()` springs with synchronized tactile press/release, removes `box-shadow`/`height` repaint transitions, and eliminates Watch `ytd-page-manager:has()` style invalidation storms (`-52.9%` to `-70.3%` `RecalcStyleDuration`). [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.8.7.md)
 
 ## A little more depth
 

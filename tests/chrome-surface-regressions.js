@@ -99,4 +99,30 @@ assert.match(liquidCss, /@layer ylg-states\s*\{[\s\S]*?data-ylg-opacity-pale="tr
 assert.match(liquidCss, /@layer ylg-states\s*\{[\s\S]*?data-ylg-opacity-pale="true"[\s\S]*?\.ytp-chrome-bottom\s+\.ytp-chapter-title[\s\S]*?color:\s*#111827\s*!important/, "chapter pill must switch text/chevron to #111827 in Pale mode");
 assert.match(liquidCss, /@layer ylg-states\s*\{[\s\S]*?data-ylg-fill="none"[\s\S]*?\.ytp-chrome-bottom\s+\.ytp-chapter-title,[\s\S]*?\.ytp-chrome-bottom\s+\.ytp-volume-area\s*\{[\s\S]*?background:\s*transparent\s*!important/, "chapter pill must become crystal-clear in Clear mode");
 
-console.log('Chrome surface regressions: 70/70 assertions passed (source contracts only; browser rendering requires separate verification).');
+const tokensCss = fs.readFileSync(path.join(root,'src/glass/glass-tokens.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+const motionCss = fs.readFileSync(path.join(root,'src/glass/glass-motion.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+const microCss = fs.readFileSync(path.join(root,'src/styles/micro-interactions.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+const ytCss = fs.readFileSync(path.join(root,'src/styles/youtube.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+const expCss = fs.readFileSync(path.join(root,'src/styles/experience-features.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+const popupCss = fs.readFileSync(path.join(root,'src/popup/popup.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+
+assert.match(tokensCss, /--ylg-spring-snappy:\s*linear\(/, "glass-tokens.css must define ColorOS linear() snappy spring token");
+assert.match(tokensCss, /--ylg-spring-smooth:\s*linear\(/, "glass-tokens.css must define ColorOS linear() smooth spring token");
+assert.match(tokensCss, /--ylg-spring-exit:\s*linear\(/, "glass-tokens.css must define ColorOS linear() exit spring token");
+assert.match(tokensCss, /--ylg-spring-press:\s*cubic-bezier\(/, "glass-tokens.css must define asymmetric fast press token");
+assert.doesNotMatch(motionCss, /box-shadow\s+var\(--ylg-dur/, "glass-motion.css must avoid animating box-shadow");
+assert.doesNotMatch(opticsCss, /box-shadow\s+\d+ms/, "glass-optics.css must avoid animating box-shadow");
+assert.doesNotMatch(microCss, /transition:[^;]*box-shadow/, "micro-interactions.css must not animate search box-shadow");
+assert.match(microCss, /\.ytp-chrome-bottom\s+\.ytp-button:active:not\(:disabled\)\s*\{[^}]*scale:\s*0\.96;[^}]*--ylg-spring-press-dur/, "player buttons must use fast asymmetric press");
+assert.match(microCss, /\.ytp-chrome-bottom\s+\.ytp-button:not\(\.ytp-play-button\)\s+svg\s*\{[^}]*transition:\s*translate\s+var\(--ylg-spring-snappy-dur/, "player icon hover must use interruptible spring translate transition");
+assert.match(microCss, /:is\(#masthead-container #voice-search-button yt-button-shape button,[\s\S]*?\):active:not\(:disabled\)\s*\{[^}]*scale:\s*0\.96;[^}]*--ylg-spring-press-dur/, "main web controls must share asymmetric press/release physics with player");
+assert.doesNotMatch(ytCss, /ytProgressBarLineProgressBarLine[\s\S]{0,160}transition:[^;]*\bheight\b/, "Shorts progress bar must animate compositor-only scaleY instead of height");
+assert.match(hoverCss, /ytd-watch-metadata\.ylg-glass\[data-ylg-level="panel"\]:not\(\[data-ylg-desc-expanded="1"\]\)\s*\{\s*will-change:\s*transform;/, "Watch metadata must release will-change when expanded without churning comments/sidebar layers");
+assert.match(perfCss, /\.ytp-button:not\(\.ytp-volume-icon\):not\(\.ytp-chapter-title\)::before\s*\{\s*will-change:\s*transform;/, "player hover well prewarm must exclude non-lens volume and chapter buttons");
+const ambCss = fs.readFileSync(path.join(root,'src/ambient/ambient.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+assert.doesNotMatch(ambCss, /ytd-page-manager:has\(/, "ambient.css must use [data-ylg-shorts-glow=\"1\"] instead of ytd-page-manager:has()");
+assert.match(ambCss, /\[data-ylg-shorts-glow="1"\]\s+ytd-page-manager/, "ambient.css must gate Shorts transparency via [data-ylg-shorts-glow=\"1\"]");
+assert.doesNotMatch(expCss, /ytd-app\[is-watch-page\]:has\(/, "experience-features.css must not attach root :has(:hover) invalidation onto ytd-app");
+assert.doesNotMatch(popupCss, /transition:[^;]*box-shadow/, "popup.css must avoid animating box-shadow");
+
+console.log('Chrome surface regressions: 87/87 assertions passed (source contracts only; browser rendering requires separate verification).');

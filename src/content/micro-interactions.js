@@ -28,8 +28,8 @@
     var svg = button && button.querySelector("svg");
     if (!svg || typeof svg.animate !== "function") return;
     if (iconAnimation) iconAnimation.cancel();
-    var run = svg.animate([{ scale: ".90" }, { scale: "1" }],
-      { duration: 140, easing: "cubic-bezier(.22,.61,.36,1)" });
+    var run = svg.animate([{ scale: ".92" }, { scale: "1" }],
+      { duration: 140, easing: "linear(0, 0.0348, 0.1169, 0.2214, 0.3323, 0.4399, 0.5386, 0.6259, 0.7008, 0.7638, 0.8158, 0.8579, 0.8917, 0.9183, 0.9392, 0.9552, 0.9675, 0.9767, 0.9836, 0.9887, 0.9924, 0.9951, 0.9969, 0.9982, 1)" });
     iconAnimation = run;
     run.onfinish = run.oncancel = function () { if (iconAnimation === run) iconAnimation = null; };
   }

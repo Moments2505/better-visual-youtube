@@ -8,7 +8,7 @@ Thêm một diện mạo mới cho YouTube với lớp kính trong, ánh sáng t
 
 Tiện ích miễn phí, mã nguồn mở, dành cho Microsoft Edge và Google Chrome trên máy tính.
 
-**Bản chính thức mới nhất: [0.8.6](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.8.6).** Đồng bộ nút chương video trên trình phát (`Trong video này` / tên chương) sang chất liệu kính lỏng Liquid Glass thống nhất và xóa vòng hover tròn `32×32` ở giữa chữ, kế thừa nền Đêm vũ trụ 0.8.5 và các nâng cấp 0.8.0–0.8.4. [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.8.6.md)
+**Bản chính thức mới nhất: [0.8.7](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.8.7).** Đồng bộ toàn bộ hoạt ảnh trên web chính, panel Watch, thanh điều khiển player và Popup sang hệ lò xo `linear()` êm mượt kiểu ColorOS (nhấn nhanh `90ms`, nhả êm `330ms`, không nảy), bỏ các transition `box-shadow`/`height` gây repaint và triệt tiêu bão `ytd-page-manager:has()` (giảm `52.9%–70.3%` thời gian tính lại style). [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.8.7.md)
 
 ## Thêm chiều sâu cho giao diện
 

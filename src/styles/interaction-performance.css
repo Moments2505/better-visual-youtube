@@ -15,8 +15,8 @@
   html[data-ylg-enabled="true"][data-ylg-motion="on"] tp-yt-app-drawer#guide,
   html[data-ylg-enabled="true"][data-ylg-motion="on"] tp-yt-app-drawer#guide > #contentContainer,
   html[data-ylg-enabled="true"][data-ylg-motion="on"] tp-yt-app-drawer#guide > #scrim {
-    transition-duration: 460ms !important;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transition-duration: var(--ylg-spring-exit-dur, 440ms) !important;
+    transition-timing-function: var(--ylg-spring-smooth, cubic-bezier(0.22, 1, 0.36, 1)) !important;
   }
   html[data-ylg-enabled="true"][data-ylg-motion="off"] tp-yt-app-drawer#guide,
   html[data-ylg-enabled="true"][data-ylg-motion="off"] tp-yt-app-drawer#guide > #contentContainer,
@@ -49,8 +49,7 @@ html[data-ylg-enabled="true"][data-ylg-optics-aberration="1"] .ylg-glass::before
 html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom {
   will-change: translate;
 }
-html[data-ylg-enabled="true"][data-ylg-motion="on"][data-ylg-lens-hover="1"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button::before,
-html[data-ylg-enabled="true"][data-ylg-motion="on"][data-ylg-lens-hover="1"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-time-display::before {
+html[data-ylg-enabled="true"][data-ylg-motion="on"][data-ylg-lens-hover="1"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-volume-icon):not(.ytp-chapter-title)::before {
   will-change: transform;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-play-button) svg {
@@ -58,13 +57,13 @@ html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-lowfx="true"])
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .html5-video-player .ytp-chrome-bottom {
   translate: 0 0;
-  transition: translate 360ms cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0s, visibility 0s !important;
+  transition: translate var(--ylg-spring-smooth-dur, 420ms) var(--ylg-spring-smooth, cubic-bezier(0.22, 1, 0.36, 1)), opacity 0s, visibility 0s !important;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .html5-video-player.ytp-autohide .ytp-chrome-bottom {
   /* Travel by the actual group's full height plus clearance for the native
      bottom inset, seek thumb and rim. The player's clip hides it at the end. */
   translate: 0 calc(100% + 32px);
-  transition: translate 560ms cubic-bezier(0.4, 0, 0.6, 1), opacity 0s, visibility 0s !important;
+  transition: translate var(--ylg-spring-exit-dur, 440ms) var(--ylg-spring-exit, cubic-bezier(0.4, 0, 0.2, 1)), opacity 0s, visibility 0s !important;
   opacity: 1 !important;
   visibility: visible !important;
   pointer-events: none !important;
@@ -84,8 +83,7 @@ html[data-ylg-enabled="true"][data-ylg-motion="off"] .html5-video-player .ytp-ch
 @layer ylg-a11y {
   @media (prefers-reduced-motion: reduce) {
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom,
-    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button::before,
-    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-time-display::before,
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-volume-icon):not(.ytp-chapter-title)::before,
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion][data-ylg-lens-hover]:not([data-ylg-lowfx="true"]) .html5-video-player:not(.ytp-autohide) .ytp-chrome-bottom .ytp-button:not(.ytp-play-button) svg {
       will-change: auto !important;
     }

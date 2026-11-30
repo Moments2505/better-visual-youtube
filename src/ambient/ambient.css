@@ -121,15 +121,15 @@ html[data-ylg-enabled="true"][data-ylg-ambient="on"] #ylg-shorts-glow {
   opacity: var(--ylg-shorts-glow-opacity, 0.68);
   transform: translateZ(0);
 }
-html[data-ylg-enabled="true"][data-ylg-ambient="on"] ytd-page-manager:has(ytd-shorts > #ylg-shorts-glow),
-html[data-ylg-enabled="true"][data-ylg-ambient="on"] ytd-shorts:has(> #ylg-shorts-glow) {
+html[data-ylg-enabled="true"][data-ylg-ambient="on"][data-ylg-shorts-glow="1"] ytd-page-manager,
+html[data-ylg-enabled="true"][data-ylg-ambient="on"][data-ylg-shorts-glow="1"] ytd-shorts {
   background-color: transparent !important;
   background-image: none !important;
 }
-html[data-ylg-enabled="true"][data-ylg-ambient="on"] ytd-shorts:has(> #ylg-shorts-glow) {
+html[data-ylg-enabled="true"][data-ylg-ambient="on"][data-ylg-shorts-glow="1"] ytd-shorts {
   isolation: isolate;
 }
-html[data-ylg-enabled="true"][data-ylg-ambient="on"] ytd-shorts:has(> #ylg-shorts-glow) :is(#shorts-container, #shorts-inner-container, .navigation-container, ytd-reel-video-renderer, #player-container, .player-wrapper, .reel-video-in-sequence-thumbnail, #shorts-player, #shorts-player .html5-video-container, #shorts-player .ytp-cued-thumbnail-overlay) {
+html[data-ylg-enabled="true"][data-ylg-ambient="on"][data-ylg-shorts-glow="1"] ytd-shorts :is(#shorts-container, #shorts-inner-container, .navigation-container, ytd-reel-video-renderer, #player-container, .player-wrapper, .reel-video-in-sequence-thumbnail, #shorts-player, #shorts-player .html5-video-container, #shorts-player .ytp-cued-thumbnail-overlay) {
   background-color: transparent !important;
   background-image: none !important;
 }
@@ -145,7 +145,7 @@ html[data-ylg-enabled="true"][data-ylg-ambient="on"] ytd-shorts[data-ylg-shorts-
 html[data-ylg-enabled="true"][data-ylg-ambient="on"] ytd-shorts[data-ylg-shorts-cropped="1"] .reel-video-in-sequence-thumbnail:not(:has(video)) {
   display: none !important;
 }
-html[data-ylg-enabled="true"][data-ylg-ambient="on"] ytd-shorts:has(> #ylg-shorts-glow) :is(#cinematics, #cinematic-container, #shorts-cinematic-container, #cinematic-shorts-scrim) {
+html[data-ylg-enabled="true"][data-ylg-ambient="on"][data-ylg-shorts-glow="1"] ytd-shorts :is(#cinematics, #cinematic-container, #shorts-cinematic-container, #cinematic-shorts-scrim) {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;

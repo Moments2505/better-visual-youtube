@@ -71,9 +71,7 @@ html[data-ylg-optics-aberration="1"] .ylg-glass {
    Leaving the rest state alone means no layer until a pointer actually arrives. */
 html[data-ylg-optics="on"] .ylg-glass {
   transform-origin: center center;
-  transition:
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--ylg-spring-smooth-dur, 420ms) var(--ylg-spring-smooth, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 html[data-ylg-optics="on"]:not([data-ylg-panel-controller="on"]) .ylg-glass[data-ylg-level="panel"]:hover,

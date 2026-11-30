@@ -31,8 +31,8 @@ html[data-ylg-enabled="true"] .ylg-glass[data-ylg-level="floating"]::before {
       rgba(255, 255, 255, calc(var(--ylg-highlight) * var(--ylg-sheen-alpha))),
       transparent 62%);
   /* hover light-sweep reuses this pseudo via transform (compositor-only) */
-  transition: transform var(--ylg-dur-slow) var(--ylg-ease-glass),
-              opacity var(--ylg-dur-slow) var(--ylg-ease-glass);
+  transition: transform var(--ylg-spring-smooth-dur, 420ms) var(--ylg-spring-smooth, var(--ylg-ease-glass)),
+              opacity 200ms ease-out;
 }
 
 /* Light sweep: interactive glass translates its sheen diagonally on hover */
@@ -64,9 +64,8 @@ html[data-ylg-enabled="true"] [data-ylg-search-focus="1"] {
 
 /* Chips: hover lift (shared chip class from adapter) */
 html[data-ylg-enabled="true"] .ylg-chip {
-  transition: transform var(--ylg-dur-fast) var(--ylg-ease-glass),
-              box-shadow var(--ylg-dur-fast) var(--ylg-ease-glass),
-              background-color var(--ylg-dur-fast) linear;
+  transition: transform var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, var(--ylg-ease-glass)),
+              background-color var(--ylg-dur-fast) ease-out;
 }
 html[data-ylg-enabled="true"] .ylg-chip:hover {
   transform: translateY(-1px);

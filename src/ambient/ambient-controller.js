@@ -757,6 +757,9 @@
       else if (host.insertBefore) host.insertBefore(sg.canvas, host.firstChild || null);
       else if (host.appendChild) host.appendChild(sg.canvas);
     }
+    if (host && sg.canvas.parentNode === host && document.documentElement && document.documentElement.setAttribute) {
+      document.documentElement.setAttribute("data-ylg-shorts-glow", "1");
+    }
   }
 
   function resolveHaloBox(v, now) {
@@ -1008,6 +1011,9 @@
     clearShortsCrop();
     if (sg.canvas && sg.canvas.parentNode && sg.canvas.parentNode.removeChild) {
       sg.canvas.parentNode.removeChild(sg.canvas);
+    }
+    if (document.documentElement && document.documentElement.removeAttribute) {
+      document.documentElement.removeAttribute("data-ylg-shorts-glow");
     }
   }
 

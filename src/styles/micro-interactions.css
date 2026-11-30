@@ -1,21 +1,18 @@
-/* Small one-shot motion only. No SVG path replacement, layout animation,
-   backdrop/filter animation, or permanent compositing hints. */
-@keyframes ylg-icon-hop {
-  0%, 100% { translate: 0 0; }
-  45% { translate: 0 -5px; }
-}
+/* Unified ColorOS-inspired compositor-only micro-interactions shared across
+   Main Web and Player controls. Fast tactile press, critically-damped smooth
+   spring release, interruptible transitions, zero box-shadow/layout repaint. */
 @keyframes ylg-menu-enter {
-  from { opacity: 0; translate: 0 6px; }
-  to { opacity: 1; translate: 0 0; }
+  from { opacity: 0; translate: 0 5px; scale: 0.975; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
 }
 @keyframes ylg-tip-enter {
-  from { opacity: 0; translate: 0 4px; }
-  to { opacity: 1; translate: 0 0; }
+  from { opacity: 0; translate: 0 3px; scale: 0.98; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] #masthead-container#masthead-container #center .ytSearchboxComponentInputBox.ytSearchboxComponentInputBox {
   outline: 1px solid transparent;
   outline-offset: -1px;
-  transition: outline-color 180ms ease-out, box-shadow 180ms ease-out !important;
+  transition: outline-color 180ms ease-out !important;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] #masthead-container#masthead-container #center .ytSearchboxComponentInputBox.ytSearchboxComponentInputBox:focus-within {
   outline: 1px solid var(--ylg-accent) !important;
@@ -24,7 +21,7 @@ html[data-ylg-enabled="true"][data-ylg-motion="on"] #masthead-container#masthead
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-scrubber-button::after,
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-volume-slider-handle {
   scale: 1;
-  transition: scale 140ms cubic-bezier(.22,.61,.36,1), opacity 180ms ease-out !important;
+  transition: scale var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)), opacity 180ms ease-out !important;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-progress-bar-container[data-ylg-dragging="1"] .ytp-scrubber-button::after {
   scale: 1.08;
@@ -33,39 +30,62 @@ html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-progress-bar-container[
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-volume-panel[data-ylg-dragging="1"] .ytp-volume-slider-handle {
   scale: 1.12;
 }
+/* Synchronized asymmetric press (90ms) -> smooth spring release (330ms) across
+   Player buttons/chapter pill and Main Web chips, voice, guide, and watch actions. */
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button {
   scale: 1;
-  transition: scale 120ms ease-out !important;
+  transition: scale var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)), background-color 180ms ease-out !important;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button:active:not(:disabled) {
-  scale: .97;
+  scale: 0.96;
+  transition: scale var(--ylg-spring-press-dur, 90ms) var(--ylg-spring-press, cubic-bezier(0.2, 0, 0, 1)), background-color 90ms ease-out !important;
+}
+html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button:not(.ytp-play-button) svg {
+  translate: 0 0;
+  transition: translate var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) !important;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-chrome-bottom .ytp-button:not(.ytp-play-button):is(:hover, :focus-visible) svg {
-  animation: ylg-icon-hop 220ms cubic-bezier(.22,.61,.36,1);
+  translate: 0 -2px;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] :is(yt-chip-cloud-chip-renderer, ytd-chip-renderer).ylg-glass[data-ylg-level="chip"] {
-  transition: background-color 140ms ease-out, color 140ms ease-out !important;
+  scale: 1;
+  transition: scale var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)), background-color 160ms ease-out, color 160ms ease-out !important;
+}
+html[data-ylg-enabled="true"][data-ylg-motion="on"] :is(yt-chip-cloud-chip-renderer, ytd-chip-renderer).ylg-glass[data-ylg-level="chip"]:active {
+  scale: 0.96;
+  transition: scale var(--ylg-spring-press-dur, 90ms) var(--ylg-spring-press, cubic-bezier(0.2, 0, 0, 1)), background-color 90ms ease-out, color 90ms ease-out !important;
+}
+html[data-ylg-enabled="true"][data-ylg-motion="on"] :is(#masthead-container #voice-search-button yt-button-shape button, ytd-guide-entry-renderer > a, ytd-mini-guide-entry-renderer a, ytd-watch-metadata #actions button) {
+  scale: 1;
+  transition: scale var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)), background-color 160ms ease-out !important;
+}
+html[data-ylg-enabled="true"][data-ylg-motion="on"] :is(#masthead-container #voice-search-button yt-button-shape button, ytd-guide-entry-renderer > a, ytd-mini-guide-entry-renderer a, ytd-watch-metadata #actions button):active:not(:disabled) {
+  scale: 0.96;
+  transition: scale var(--ylg-spring-press-dur, 90ms) var(--ylg-spring-press, cubic-bezier(0.2, 0, 0, 1)), background-color 90ms ease-out !important;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"]:not([data-ylg-lowfx="true"]) .ylg-glass[data-ylg-level="floating"] {
-  animation: ylg-menu-enter 200ms cubic-bezier(.22,.61,.36,1) both;
+  animation: ylg-menu-enter var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 /* Native display:none still owns hiding. Entry animates only once visible;
    never hold a tooltip/menu open or make an aria-hidden popup visible. */
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-settings-menu:not([aria-hidden="true"]):not([style*="display: none"]):not([style*="display:none"]) {
-  animation: ylg-menu-enter 200ms cubic-bezier(.22,.61,.36,1);
+  animation: ylg-menu-enter var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 html[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-tooltip:not([aria-hidden="true"]):not([style*="display: none"]):not([style*="display:none"]) {
-  animation: ylg-tip-enter 140ms ease-out;
+  animation: ylg-tip-enter 220ms var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] #masthead-container#masthead-container #center .ytSearchboxComponentInputBox.ytSearchboxComponentInputBox,
-  html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] :is(yt-chip-cloud-chip-renderer, ytd-chip-renderer).ylg-glass[data-ylg-level="chip"] {
+  html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] :is(yt-chip-cloud-chip-renderer, ytd-chip-renderer).ylg-glass[data-ylg-level="chip"],
+  html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] :is(#masthead-container #voice-search-button yt-button-shape button, ytd-guide-entry-renderer > a, ytd-mini-guide-entry-renderer a, ytd-watch-metadata #actions button) {
     transition: none !important;
+    scale: 1 !important;
   }
   html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] :is(.ytp-button, .ytp-button svg, .ytp-volume-slider-handle, .ytp-settings-menu, .ytp-tooltip, .ylg-glass[data-ylg-level="floating"]),
   html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-motion="on"] .ytp-scrubber-button::after {
     animation: none !important;
     transition: none !important;
     scale: 1 !important;
+    translate: none !important;
   }
 }

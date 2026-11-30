@@ -509,10 +509,7 @@ html[data-ylg-enabled="true"] ytd-mini-guide-entry-renderer[aria-selected="true"
     inset 0 1px 0 rgba(255, 255, 255, var(--ylg-nav-rim-alpha)),
     inset 0 0 0 1px color-mix(in srgb, var(--ylg-rim-light) calc(clamp(0.22, var(--ylg-opacity, 0.25) * 1.4, 1) * 100%), transparent),
     0 4px 14px rgba(8, 15, 28, calc(clamp(0, var(--ylg-opacity, 0.25) * 0.32, 0.20)));
-  transition:
-    background-color var(--ylg-dur-fast) var(--ylg-ease-glass),
-    border-radius var(--ylg-dur-fast) var(--ylg-ease-glass),
-    box-shadow var(--ylg-dur-fast) var(--ylg-ease-glass);
+  transition: background-color var(--ylg-dur-fast) ease-out;
 }
 html[data-ylg-enabled="true"] ytd-guide-entry-renderer[active] > a::before,
 html[data-ylg-enabled="true"] ytd-guide-entry-renderer[aria-selected="true"] > a::before {
@@ -740,9 +737,7 @@ html[data-ylg-enabled="true"] yt-searchbox .ytSearchboxComponentInputBox {
     inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight) * 0.55)),
     inset 0 0 0 1px rgba(255, 255, 255, calc(var(--ylg-highlight) * 0.16)),
     0 1px 2px var(--ylg-shadow-contact);
-  transition:
-    background-color var(--ylg-dur-fast) var(--ylg-ease-glass),
-    box-shadow var(--ylg-dur-fast) var(--ylg-ease-glass);
+  transition: background-color var(--ylg-dur-fast) ease-out;
 }
 html[data-ylg-enabled="true"] .ytSearchboxComponentInputBox:focus-within {
   /* Focus changes the ring only; keep the reading surface stable. */
@@ -922,15 +917,16 @@ html[data-ylg-enabled="true"][data-ylg-ambient="on"][data-ylg-ambient-sync="1"]:
     inset 0 0 0 1px rgba(var(--ylg-ambient-rim, 255, 255, 255), 0.22);
 }
 
-/* Shorts bottom Progress Bar + accent/ambient-synced glow */
+/* Shorts bottom Progress Bar + accent/ambient-synced glow (compositor-only scaleY) */
 html[data-ylg-enabled="true"] ytd-shorts .ytProgressBarLineProgressBarLine {
   background: rgba(255, 255, 255, 0.20);
   border-radius: 999px;
-  transition: height 140ms ease, background-color 140ms ease;
+  transform-origin: center bottom;
+  transition: transform var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)), background-color 160ms ease-out;
 }
 
 html[data-ylg-enabled="true"] ytd-shorts yt-progress-bar:hover .ytProgressBarLineProgressBarLine {
-  height: 5px;
+  transform: scaleY(1.55);
   background: rgba(255, 255, 255, 0.28);
 }
 

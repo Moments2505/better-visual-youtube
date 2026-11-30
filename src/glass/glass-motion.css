@@ -9,20 +9,19 @@ html[data-ylg-enabled="true"] .ylg-glass,
 html[data-ylg-enabled="true"] .ylg-card,
 html[data-ylg-enabled="true"] .ylg-chip {
   transition:
-    transform var(--ylg-dur-base) var(--ylg-ease-glass),
-    opacity var(--ylg-dur-base) var(--ylg-ease-glass),
-    box-shadow var(--ylg-dur-base) var(--ylg-ease-glass),
-    background-color var(--ylg-dur-base) var(--ylg-ease-glass);
+    transform var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, var(--ylg-ease-glass)),
+    opacity var(--ylg-dur-base) ease-out,
+    background-color var(--ylg-dur-base) ease-out;
   will-change: auto; /* never pre-promote; hover states promote transiently */
 }
 
-/* Settle-in for floating surfaces (popovers/menus/toasts) - one-shot, 180ms */
+/* Settle-in for floating surfaces (popovers/menus/toasts) - one-shot ColorOS spring */
 @keyframes ylg-settle {
-  from { opacity: 0; transform: scale(0.985) translateY(-2px); }
+  from { opacity: 0; transform: scale(0.975) translateY(4px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 html[data-ylg-enabled="true"] .ylg-glass[data-ylg-level="floating"] {
-  animation: ylg-settle var(--ylg-dur-base) var(--ylg-ease-glass) both;
+  animation: ylg-settle var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, var(--ylg-ease-glass)) both;
 }
 
 /* Motion kill switches ------------------------------------------------------ */
