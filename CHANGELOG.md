@@ -1,5 +1,13 @@
 # Changelog / Lịch sử thay đổi
 
+## 0.9.2 — 2026-12-01
+
+### Critical Hotfix / Bản vá khẩn cấp
+- **Fixed Ambient Light disappearing on real YouTube due to `initAmbientlightPromise` deadlock & hardened SPA/video-swap lifecycle** (`vendor/ambient/content-main.js`, `src/ambient/ambient-vendor-bridge.js`, `tests/ambient-bridge-regressions.js`):
+  - Fixed the `v0.9.1` synchronous-early-return bug where `initAmbientlightPromise = (async () => { try { ... return; } finally { initAmbientlightPromise = null; } })()` executed `finally` before assignment whenever `<video>` had not mounted yet, permanently stranding `initAmbientlightPromise` and preventing Ambient Light from initializing for the entire tab.
+  - Wired `loadAmbientlight()` and `detectPageTransitions()` across `document`/`window` SPA events (`yt-navigate-start`, `yt-navigate-finish`, `yt-page-data-updated`, `popstate`), `YLG_NAV.onNavigation`, and a zero-storage `YLG_AMBIENT_VENDOR.registerWake()` + `visibilitychange` hook (with clean boot-listener teardown and late-`ytd-app` recovery), and restored instant `<video>` swap reattachment via a tightly scoped `{ childList: true }` observer on `videoContainerElem`/`videoPlayerElem` (9/9 offline Edge Chromium lifecycle scenarios including Theater glow pixel verification + 28/28 automated suites passing).
+- **Sửa triệt để lỗi mất Ambient Light trên YouTube thực tế do khóa chết `initAmbientlightPromise` & gia cố vòng đời SPA/đổi thẻ `<video>`**: Khắc phục lỗi ở `v0.9.1` khiến `finally` chạy trước phép gán `initAmbientlightPromise` khi `<video>` chưa mount dẫn đến khóa vĩnh viễn khởi tạo trên cả tab; nối đầy đủ sự kiện điều hướng SPA trên `document`/`window`, `popstate`, `YLG_NAV.onNavigation`, hook đánh thức thuần RAM `registerWake()` + `visibilitychange` và phục hồi khi `ytd-app` mount trễ; đồng thời khôi phục bám lại `<video>` bị thay thế bằng observer khoanh vùng hẹp ngay trên player container (đạt 9/9 kịch bản Edge Chromium kể cả kiểm tra pixel chế độ Rạp chiếu phim và 28/28 bộ kiểm thử).
+
 ## 0.9.1 — 2026-12-01
 
 ### Features, Bug Fixes & Hardware-Limit Hardening / Tính năng, Sửa lỗi & Tối ưu giới hạn phần cứng

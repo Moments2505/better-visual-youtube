@@ -36,6 +36,7 @@ function harness({ initial = settings(), throwOnStorage = false } = {}) {
     storageOps.push({ kind, payload: plain(payload) });
     if (throwOnStorage) throw new Error("Extension context invalidated: " + kind);
   }
+  const docListeners = new Map();
   const context = vm.createContext({ console,
     navigator: { hardwareConcurrency: 8, deviceMemory: 8 },
     matchMedia(query) {
@@ -44,7 +45,14 @@ function harness({ initial = settings(), throwOnStorage = false } = {}) {
       });
       return queries.get(query);
     },
-    document: { hidden: false, visibilityState: "visible", documentElement: { setAttribute(key, value) { attrs[key] = value; } } },
+    document: {
+      hidden: false, visibilityState: "visible",
+      documentElement: { setAttribute(key, value) { attrs[key] = value; } },
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      }
+    },
     chrome: { runtime: {}, storage: { local: {
       get: (keys, cb) => { touchStorage("get", keys); if (cb) cb({}); },
       set: (patch, cb) => { touchStorage("set", patch); if (cb) cb(); },
@@ -58,6 +66,11 @@ function harness({ initial = settings(), throwOnStorage = false } = {}) {
     media(query, matches) {
       const item = queries.get(query); item.matches = matches;
       item.listeners.forEach(fn => fn({ matches }));
+    },
+    emitVisibility(hidden) {
+      context.document.hidden = hidden;
+      context.document.visibilityState = hidden ? "hidden" : "visible";
+      (docListeners.get("visibilitychange") || []).forEach(fn => fn());
     }
   };
 }
@@ -380,6 +393,60 @@ test("live fpsLimit/energySaver updates clear nextFrameTime and majorPerformance
   await h.bridge.push(settings({ quality: "high", fpsLimit: 60, energySaver: false }));
   assert.equal(r.engine.settings.resolution, 100, "explicit High quality remains honored");
   assert.equal(h.storageOps.length, 0);
+});
+
+test("bridge registerWake wakes pending boot on reconcile, refreshMode and visibilitychange and clears on attach", async () => {
+  const h = harness({ throwOnStorage: true });
+  h.emitVisibility(true);
+  let wakes = 0;
+  const unsub = h.bridge.registerWake(() => { wakes++; });
+  let waiterResolved = false;
+  const waiter = h.bridge.waitUntilEnabled().then(() => { waiterResolved = true; });
+  await settle();
+  assert.equal(waiterResolved, false, "background tab must hold waitUntilEnabled until visible");
+  assert.equal(wakes, 0, "hidden tab must not wake ambient boot");
+
+  h.emitVisibility(false);
+  await waiter;
+  assert.equal(waiterResolved, true, "visibilitychange to visible must release waitUntilEnabled");
+  assert.ok(wakes >= 1, "visibilitychange to visible must trigger registered wake handler");
+
+  const wakesBeforeRefresh = wakes;
+  h.bridge.refreshMode("normal");
+  assert.equal(wakes, wakesBeforeRefresh + 1, "refreshMode with same mode must still wake unattached engine");
+  h.bridge.refreshMode("theater");
+  assert.equal(wakes, wakesBeforeRefresh + 2, "refreshMode mode change before attach must wake unattached engine");
+
+  const r = renderer();
+  await h.bridge.attach(r.engine);
+  const wakesAfterAttach = wakes;
+  h.bridge.refreshMode("normal");
+  await h.bridge.push(settings());
+  assert.equal(wakes, wakesAfterAttach, "attach must clear wake handlers so attached engine is never re-booted");
+  unsub();
+  assert.equal(h.storageOps.length, 0);
+});
+
+test("v0.9.2 lifecycle regressions: tryInitAmbientlight never deadlocks initAmbientlightPromise and covers SPA/detached-video/late-ytd-app", () => {
+  const main = read("vendor/ambient/content-main.js");
+  // Regression for v0.9.1 critical bug: assigning `(async () => { try { ... } finally { initAmbientlightPromise = null; } })()`
+  // directly to `initAmbientlightPromise` executes `finally` BEFORE the assignment when returning synchronously before any await.
+  assert.doesNotMatch(
+    main,
+    /initAmbientlightPromise\s*=\s*\(\s*async\s*\(\)\s*=>\s*\{\s*try\s*\{/,
+    "initAmbientlightPromise must never be assigned an async IIFE whose own finally clears it"
+  );
+  assert.match(
+    main,
+    /const promise = \(async \(\) => \{[\s\S]*?\}\)\(\);\s*initAmbientlightPromise = promise;\s*try \{\s*return await promise;\s*\} finally \{\s*if \(initAmbientlightPromise === promise\) \{\s*initAmbientlightPromise = null;\s*\}\s*\}/,
+    "tryInitAmbientlight must assign initAmbientlightPromise before awaiting and clear it in outer finally"
+  );
+  assert.match(main, /on\(document,\s*'yt-navigate-start yt-navigate-finish yt-page-data-updated',\s*armWatchObserver/, "boot must watch document SPA events in one space-separated on() call");
+  assert.match(main, /on\(window,\s*'yt-navigate-start yt-navigate-finish yt-page-data-updated popstate',\s*armWatchObserver/, "boot must watch window SPA + popstate events in one space-separated on() call");
+  assert.match(main, /window\.YLG_AMBIENT_VENDOR\.registerWake\(armWatchObserver\)/, "boot must register wake callback with bridge");
+  assert.match(main, /waitingForYtdApp/, "loadAmbientlight must recover when ytd-app mounts after DOMContentLoaded");
+  assert.match(main, /rebindDetachedVideoObserver/, "detectDetachedVideo must observe scoped player container for video swaps");
+  assert.match(main, /on\(window,\s*'yt-navigate-finish popstate',\s*onPageTransition/, "detectPageTransitions must handle window SPA and popstate transitions");
 });
 
 (async () => {

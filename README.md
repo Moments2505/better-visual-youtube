@@ -8,7 +8,7 @@ A fresh look for YouTube, with transparent glass surfaces, colour that follows y
 
 Free and open source, made for desktop Microsoft Edge and Google Chrome.
 
-**Latest release: [0.9.1](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.9.1).** Unlocks the Ambient Light **FPS Limit** slider to **`1–60 FPS`** (Watch, Shorts, and High tier) and fixes 8 unified-engine edge cases (phase-locked 60 FPS cadence, off-screen timer unit fix, zero-storage `ProjectorWebGL` software-GPU protection, live `3×` WebGL-crash fallback to `Projector2d`, double-init lock, `scheduleBarSizeDetection` hot-loop guard, and hardened Single Frame Bus), stress-tested across 16 CPU/GPU-throttled scenarios. [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.9.1.md)
+**Latest release: [0.9.2](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.9.2).** Hotfix restoring Ambient Light initialization on real YouTube by fixing the `v0.9.1` `initAmbientlightPromise` early-return deadlock, hardening Home ↔ Watch SPA navigation (`document`/`window` events, `YLG_NAV`, `visibilitychange`, and late `ytd-app` recovery), and restoring zero-overhead scoped `<video>` swap reattachment (verified 9/9 offline Edge Chromium lifecycle scenarios including Theater glow pixels + 28/28 suites). [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.9.2.md)
 
 ## A little more depth
 

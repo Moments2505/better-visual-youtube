@@ -5886,6 +5886,7 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       const playerContainersObserver = new MutationObserver(wrapErrorHandler(async function playerContainerMutation() {
         await this.updateView();
         this.sizesChanged = true;
+        if (typeof this.syncDetachedVideo === 'function') this.syncDetachedVideo();
         await this.updateSizes();
         await this.optionalFrame();
       }.bind(this), true));
@@ -7110,6 +7111,26 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     const outsideYtdAppVideoElem = () => document.querySelector('html > *:not(body) video.html5-main-video, body > *:not(ytd-app) video.html5-main-video, body > video.html5-main-video');
     return !!(ytdAppPlayerVideoElem() || playerApiVideoElem() || ytPlayerManagerVideoElem() || ytdInlinePreviewPlayerVideoElem() || ytdBrowseVideoElem() || ytdMiniplayerVideoElem() || channelPlayerVideoElem() || isInShorts() || isControlledByAnotherExtension() || outsideYtdAppVideoElem());
   };
+  let detachedVideoObserver = null;
+  const rebindDetachedVideoObserver = () => {
+    const al = window.ambientlight;
+    if (!al) return;
+    if (!detachedVideoObserver && typeof MutationObserver === 'function') {
+      detachedVideoObserver = new MutationObserver(wrapErrorHandler(function onScopedVideoContainerMutation() {
+        checkDetachedVideo();
+      }, true));
+    }
+    if (!detachedVideoObserver) return;
+    detachedVideoObserver.disconnect();
+    const targets = [];
+    if (al.videoContainerElem && al.videoContainerElem.isConnected) targets.push(al.videoContainerElem);
+    if (al.videoPlayerElem && al.videoPlayerElem.isConnected && targets.indexOf(al.videoPlayerElem) === -1) {
+      targets.push(al.videoPlayerElem);
+    }
+    for (const target of targets) {
+      detachedVideoObserver.observe(target, { childList: true });
+    }
+  };
   const checkDetachedVideo = wrapErrorHandler(function checkDetachedVideo() {
     if (!window.ambientlight || !isWatchPageUrl()) return;
     const videoElem = window.ambientlight.videoElem;
@@ -7126,7 +7147,17 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     if (!newVideoElem) return;
     if (document.body !== ytdAppElem && newVideoElem.closest('ytd-app') !== ytdAppElem) return;
     if (videoElem !== newVideoElem) {
+      const nextPlayer = newVideoElem.closest('.html5-video-player');
+      if (nextPlayer && nextPlayer !== window.ambientlight.videoPlayerElem) {
+        window.ambientlight.videoPlayerElem = nextPlayer;
+        nextPlayer.dataset.ytalElem = 'video-player';
+      }
+      const nextContainer = newVideoElem.closest('.html5-video-container');
+      if (nextContainer) {
+        window.ambientlight.videoContainerElem = nextContainer;
+      }
       window.ambientlight.initVideoElem(newVideoElem);
+      rebindDetachedVideoObserver();
     }
     window.ambientlight.start();
     if (errorEvents && errorEvents.list.length) errorEvents.list = [];
@@ -7134,6 +7165,7 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
   const detectDetachedVideo = () => {
     if (window.ambientlight) {
       window.ambientlight.syncDetachedVideo = checkDetachedVideo;
+      rebindDetachedVideoObserver();
     }
     if (typeof window !== 'undefined' && window.YLG_NAV && typeof window.YLG_NAV.onNavigation === 'function') {
       window.YLG_NAV.onNavigation(() => { checkDetachedVideo(); });
@@ -7163,65 +7195,75 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
   const tryInitAmbientlight = async () => {
     if (window.ambientlight) return true;
     if (initAmbientlightPromise) return initAmbientlightPromise;
-    initAmbientlightPromise = (async () => {
-    try {
-    if (window.ambientlight) return true;
     if (!isWatchPageUrl()) return;
     if (!document.querySelector('video')) return;
-    if (isEmbedPageUrl()) {
-      var _document$body;
-      const videoElem = document.querySelector('#player .html5-video-player .html5-video-container video.html5-main-video');
+    const isEmbed = isEmbedPageUrl();
+    let videoElem;
+    let ytdAppElem;
+    let ytdWatchElem;
+    let mastheadElem;
+    if (isEmbed) {
+      videoElem = document.querySelector('#player .html5-video-player .html5-video-container video.html5-main-video');
       if (!videoElem) {
         logErrorEventWithPageTrees('initialize - not found yet: #player .html5-video-player .html5-video-container video.html5-main-video');
         return;
       }
-      await waitForVideoInteraction(videoElem);
-      if (!((_document$body = document.body) !== null && _document$body !== void 0 && _document$body.contains(videoElem))) return;
-      window.ambientlight = await new Ambientlight(videoElem);
+    } else {
+      videoElem = document.querySelector(watchSelectors.map(selector => `ytd-app #content.ytd-app ${selector} .html5-video-player .html5-video-container video.html5-main-video`).join(', '));
+      if (!videoElem) {
+        logErrorEventWithPageTrees('initialize - not found yet: ytd-app ytd-watch-... .html5-video-player .html5-video-container video.html5-main-video');
+        return;
+      }
+      ytdAppElem = document.querySelector('ytd-app');
+      if (!ytdAppElem) {
+        logErrorEventWithPageTrees('initialize - not found yet: ytd-app');
+        return;
+      }
+      const contentElem = document.querySelector('#content.ytd-app');
+      if (!contentElem) {
+        logErrorEventWithPageTrees('initialize - not found yet: #content.ytd-app');
+        return;
+      }
+      ytdWatchElem = document.querySelector(watchSelectors.map(selector => `ytd-app ${selector}`).join(', '));
+      if (!ytdWatchElem) {
+        logErrorEventWithPageTrees(`initialize - not found yet: ytd-app ytd-watch-...`);
+        return;
+      }
+      mastheadElem = document.querySelector('ytd-app #masthead-container');
+      if (!mastheadElem) {
+        logErrorEventWithPageTrees('initialize - not found yet: #masthead-container');
+        return;
+      }
+    }
+    const promise = (async () => {
+      if (isEmbed) {
+        var _document$body;
+        await waitForVideoInteraction(videoElem);
+        if (!((_document$body = document.body) !== null && _document$body !== void 0 && _document$body.contains(videoElem))) return;
+        window.ambientlight = await new Ambientlight(videoElem);
+        await window.YLG_AMBIENT_VENDOR.attach(window.ambientlight);
+        errorEvents.list = [];
+        detectDetachedVideo();
+        return true;
+      }
+      window.ambientlight = await new Ambientlight(videoElem, ytdAppElem, ytdWatchElem, mastheadElem);
       await window.YLG_AMBIENT_VENDOR.attach(window.ambientlight);
       errorEvents.list = [];
       detectDetachedVideo();
+      detectPageTransitions(ytdAppElem);
+      if (!window.ambientlight.isOnVideoPage) {
+        detectWatchPageVideo(ytdAppElem);
+      }
       return true;
-    }
-    const videoElem = document.querySelector(watchSelectors.map(selector => `ytd-app #content.ytd-app ${selector} .html5-video-player .html5-video-container video.html5-main-video`).join(', '));
-    if (!videoElem) {
-      logErrorEventWithPageTrees('initialize - not found yet: ytd-app ytd-watch-... .html5-video-player .html5-video-container video.html5-main-video');
-      return;
-    }
-    const ytdAppElem = document.querySelector('ytd-app');
-    if (!ytdAppElem) {
-      logErrorEventWithPageTrees('initialize - not found yet: ytd-app');
-      return;
-    }
-    const contentElem = document.querySelector('#content.ytd-app');
-    if (!contentElem) {
-      logErrorEventWithPageTrees('initialize - not found yet: #content.ytd-app');
-      return;
-    }
-    const ytdWatchElem = document.querySelector(watchSelectors.map(selector => `ytd-app ${selector}`).join(', '));
-    if (!ytdWatchElem) {
-      logErrorEventWithPageTrees(`initialize - not found yet: ytd-app ytd-watch-...`);
-      return;
-    }
-    const mastheadElem = document.querySelector('ytd-app #masthead-container');
-    if (!mastheadElem) {
-      logErrorEventWithPageTrees('initialize - not found yet: #masthead-container');
-      return;
-    }
-    window.ambientlight = await new Ambientlight(videoElem, ytdAppElem, ytdWatchElem, mastheadElem);
-    await window.YLG_AMBIENT_VENDOR.attach(window.ambientlight);
-    errorEvents.list = [];
-    detectDetachedVideo();
-    detectPageTransitions(ytdAppElem);
-    if (!window.ambientlight.isOnVideoPage) {
-      detectWatchPageVideo(ytdAppElem);
-    }
-    return true;
-    } finally {
-      initAmbientlightPromise = null;
-    }
     })();
-    return initAmbientlightPromise;
+    initAmbientlightPromise = promise;
+    try {
+      return await promise;
+    } finally {
+      if (initAmbientlightPromise === promise) {
+        initAmbientlightPromise = null;
+      }
+    }
   };
   const getWatchPageViewObserver = function initGetWatchPageViewObserver() {
     let observer;
@@ -7252,7 +7294,8 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     window.ambientlight.start();
   };
   const detectPageTransitions = ytdAppElem => {
-    on(document, 'yt-navigate-finish', async function onYtNavigateFinish() {
+    const onPageTransition = wrapErrorHandler(async function onYtNavigateFinish() {
+      if (!window.ambientlight) return;
       getWatchPageViewObserver().disconnect();
       if (isWatchPageUrl()) {
         checkDetachedVideo();
@@ -7266,9 +7309,16 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
           await window.ambientlight.hide();
         }
       }
-    }, undefined, true);
+    }, true);
+    on(document, 'yt-navigate-finish yt-page-data-updated', onPageTransition, undefined, true);
+    on(window, 'yt-navigate-finish popstate', onPageTransition, undefined, true);
+    if (typeof window !== 'undefined' && window.YLG_NAV && typeof window.YLG_NAV.onNavigation === 'function') {
+      window.YLG_NAV.onNavigation(() => { onPageTransition(); });
+    }
   };
+  let waitingForYtdApp = false;
   const loadAmbientlight = async () => {
+    if (window.ambientlight) return;
     if (document.querySelector('#player-control-container')) return;
     let observerTarget = document.querySelector('ytd-app');
     if (!observerTarget) {
@@ -7280,6 +7330,25 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
           const selectorTree = getSelectorTreeString(otherAppElems.map(elem => elem.tagName).join(','));
           throw new AmbientlightError('Found one or more *-app elements but cannot find desktop app element: ytd-app', selectorTree);
         }
+        if (!waitingForYtdApp && typeof MutationObserver === 'function') {
+          const waitRoot = document.body || document.documentElement;
+          if (waitRoot) {
+            waitingForYtdApp = true;
+            const appObserver = new MutationObserver(wrapErrorHandler(function waitYtdApp(_, obs) {
+              if (window.ambientlight) {
+                waitingForYtdApp = false;
+                obs.disconnect();
+                return;
+              }
+              if (document.querySelector('ytd-app')) {
+                waitingForYtdApp = false;
+                obs.disconnect();
+                loadAmbientlight();
+              }
+            }, true));
+            appObserver.observe(waitRoot, { childList: true, subtree: true });
+          }
+        }
         return;
       }
     }
@@ -7287,12 +7356,31 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     let initializing = false;
     let tryAgain = true;
     let observing = false;
+    let cleanedUp = false;
+    let unsubNav = null;
+    let unsubWake = null;
+    const cleanupBootListeners = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      if (observing) {
+        observer.disconnect();
+        observing = false;
+      }
+      off(document, 'yt-navigate-start yt-navigate-finish yt-page-data-updated', armWatchObserver);
+      off(window, 'yt-navigate-start yt-navigate-finish yt-page-data-updated popstate', armWatchObserver);
+      if (unsubNav) { try { unsubNav(); } catch (_) {} unsubNav = null; }
+      if (unsubWake) { try { unsubWake(); } catch (_) {} unsubWake = null; }
+    };
     const observer = new MutationObserver(wrapErrorHandler(async function ytdAppObserved(mutationsList, obs) {
       if (initializing) {
         tryAgain = true;
         return;
       }
-      if (window.ambientlight || !isWatchPageUrl()) {
+      if (window.ambientlight) {
+        cleanupBootListeners();
+        return;
+      }
+      if (!isWatchPageUrl()) {
         obs.disconnect();
         observing = false;
         return;
@@ -7300,14 +7388,12 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       initializing = true;
       try {
         if (await tryInitAmbientlight()) {
-          obs.disconnect();
-          observing = false;
+          cleanupBootListeners();
         } else {
           while (tryAgain && !window.ambientlight && isWatchPageUrl()) {
             tryAgain = false;
             if (await tryInitAmbientlight()) {
-              obs.disconnect();
-              observing = false;
+              cleanupBootListeners();
               tryAgain = false;
             }
           }
@@ -7316,12 +7402,13 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
       } catch (ex) {
         obs.disconnect();
         observing = false;
+        initializing = false;
         throw ex;
       }
     }, true));
     const armWatchObserver = () => {
       if (window.ambientlight) {
-        if (observing) { observer.disconnect(); observing = false; }
+        cleanupBootListeners();
         return;
       }
       if (!isWatchPageUrl()) {
@@ -7329,7 +7416,11 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
         return;
       }
       tryInitAmbientlight().then(ready => {
-        if (ready || window.ambientlight || !isWatchPageUrl()) {
+        if (ready || window.ambientlight) {
+          cleanupBootListeners();
+          return;
+        }
+        if (!isWatchPageUrl()) {
           if (observing) { observer.disconnect(); observing = false; }
           return;
         }
@@ -7339,7 +7430,14 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
         }
       });
     };
-    on(document, 'yt-navigate-finish', armWatchObserver, undefined, true);
+    on(document, 'yt-navigate-start yt-navigate-finish yt-page-data-updated', armWatchObserver, undefined, true);
+    on(window, 'yt-navigate-start yt-navigate-finish yt-page-data-updated popstate', armWatchObserver, undefined, true);
+    if (typeof window !== 'undefined' && window.YLG_NAV && typeof window.YLG_NAV.onNavigation === 'function') {
+      unsubNav = window.YLG_NAV.onNavigation(() => { armWatchObserver(); });
+    }
+    if (typeof window !== 'undefined' && window.YLG_AMBIENT_VENDOR && typeof window.YLG_AMBIENT_VENDOR.registerWake === 'function') {
+      unsubWake = window.YLG_AMBIENT_VENDOR.registerWake(armWatchObserver);
+    }
     armWatchObserver();
   };
   const onLoad = wrapErrorHandler(async function onLoadCallback() {

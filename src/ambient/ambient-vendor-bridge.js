@@ -21,6 +21,7 @@
   var bgSuspended = false;
   var listeners = [];
   var enabledWaiters = [];
+  var wakeHandlers = [];
   var queue = Promise.resolve();
   var motionQuery = root.matchMedia ? root.matchMedia("(prefers-reduced-motion: reduce)") : null;
   var colorsQuery = root.matchMedia ? root.matchMedia("(forced-colors: active)") : null;
@@ -126,6 +127,15 @@
       enabledWaiters.splice(0).forEach(function (resolve) { resolve(); });
     }
   }
+  function wakeEngine() {
+    if (engine || !latest || !wanted(latest, mode)) return;
+    wakeHandlers.slice().forEach(function (fn) { try { fn(); } catch (error) {} });
+  }
+  function registerWake(fn) {
+    if (typeof fn !== "function") return function () {};
+    if (wakeHandlers.indexOf(fn) === -1) wakeHandlers.push(fn);
+    return function () { wakeHandlers = wakeHandlers.filter(function (item) { return item !== fn; }); };
+  }
 
   async function applyLive(patch) {
     var activeEngine = engine;
@@ -224,6 +234,7 @@
     var request = ++revision;
     publish("pending");
     releaseWaitersIfReady(snapshot);
+    wakeEngine();
     queue = queue.catch(function () {}).then(async function () {
       if (request !== revision) return false;
       if (!engine) return false;
@@ -251,8 +262,17 @@
   [motionQuery, colorsQuery].forEach(function (query) {
     if (query && query.addEventListener) query.addEventListener("change", onMotionChange);
   });
+  if (typeof document !== "undefined" && document && document.addEventListener) {
+    document.addEventListener("visibilitychange", function () {
+      if (!isPageHidden() && latest) {
+        releaseWaitersIfReady(latest);
+        wakeEngine();
+      }
+    });
+  }
   function attach(instance) {
     engine = instance;
+    wakeHandlers.length = 0;
     return latest ? reconcile(latest) : Promise.resolve(false);
   }
   function syncGeometry() {
@@ -281,10 +301,17 @@
   }
   function refreshMode(nextMode) {
     nextMode = nextMode || "normal";
-    if (nextMode === mode) return;
+    if (nextMode === mode) {
+      if (!engine && latest) wakeEngine();
+      return;
+    }
     var prevMode = mode;
     mode = nextMode;
     if (!latest) return;
+    if (!engine) {
+      wakeEngine();
+      return;
+    }
     var wantNext = wanted(latest, nextMode);
     if (engine && (state === "upstream" || state === "off") &&
         wanted(latest, prevMode) === wantNext &&
@@ -329,6 +356,7 @@
   root.YLG_AMBIENT_VENDOR = {
     push: reconcile, reconcile: reconcile, attach: attach,
     getInitialPatch: getInitialPatch,
+    registerWake: registerWake, wakeEngine: wakeEngine,
     waitUntilEnabled: waitUntilEnabled, refreshMode: refreshMode, syncGeometry: syncGeometry,
     setBackgroundSuspended: setBackgroundSuspended,
     onStateChanged: onStateChanged, upstreamActive: function () { return Promise.resolve(state === "upstream"); },
