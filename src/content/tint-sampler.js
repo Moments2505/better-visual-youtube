@@ -49,7 +49,8 @@
   var INTERACTING_SELECTOR =
     '.ytp-progress-bar-container:hover, .ytp-volume-area:hover, ' +
     'ytmusic-player-bar tp-yt-paper-slider#progress-bar:hover, ' +
-    'ytmusic-player-bar tp-yt-paper-slider#volume-slider:hover, [data-ylg-dragging="1"]';
+    'ytmusic-player-bar tp-yt-paper-slider#volume-slider:hover, ' +
+    'ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper:hover, [data-ylg-dragging="1"]';
 
   function isMusicSite() {
     try {
@@ -74,7 +75,8 @@
     var list = document.querySelectorAll(
       "ytd-rich-item-renderer ytd-thumbnail img, ytd-video-renderer ytd-thumbnail img, " +
       "ytd-compact-video-renderer ytd-thumbnail img, ytd-grid-video-renderer ytd-thumbnail img, " +
-      "ytmusic-two-row-item-renderer ytmusic-thumbnail-renderer img"
+      "ytmusic-two-row-item-renderer ytmusic-thumbnail-renderer img, " +
+      "yt-lockup-view-model .ytThumbnailViewModelImage img"
     );
     for (var i = 0; i < list.length; i++) {
       var img = list[i];
@@ -98,6 +100,8 @@
     var sels = [
       "ytmusic-player #song-image img#img",
       "ytmusic-player #song-image img",
+      "ytmusic-miniplayer img.ytmusicTrackInfoThumbnail",
+      "ytmusic-miniplayer img",
       "ytmusic-player-bar img.image",
       "ytmusic-player-bar .middle-controls img"
     ];

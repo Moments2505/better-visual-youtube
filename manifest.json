@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Better Visual for YouTube",
   "short_name": "Better Visual",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "default_locale": "en",
   "description": "Give YouTube & YouTube Music a Liquid Glass look with Ambient Light, Sky themes, and smooth animations.",
   "minimum_chrome_version": "121",

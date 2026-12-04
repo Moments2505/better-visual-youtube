@@ -19,6 +19,7 @@
     ".ytp-endscreen-content",
     ".ytp-videowall-still",
     "ytmusic-player-bar",
+    "ytmusic-miniplayer",
     "ytmusic-player",
     "ytmusic-player-page",
     "ytmusic-nav-bar"

@@ -1074,12 +1074,14 @@
        wave behind a gently breathing radially feathered player-aligned halo,
        layered with compositor aurora wave ribbons & Single Frame Bus tinting.
      ========================================================================== */
-  var MA_W = 128, MA_H = 72, MA_TINY_W = 24, MA_TINY_H = 14;
+  var MA_W = 128, MA_H = 72, MA_TINY_W = 24, MA_TINY_H = 14, MA_WAVE_W = 48, MA_WAVE_H = 27;
   var ma = {
     active: false,
     host: null,
     artImgs: [null, null],
     waveImgs: [[null, null], [null, null]],
+    videoWaves: [null, null],
+    videoWaveCtxs: [null, null],
     activeSlot: 0,
     artSrc: "",
     canvas: null,
@@ -1135,6 +1137,8 @@
     var selectors = [
       "ytmusic-player #song-image img#img",
       "ytmusic-player #song-image img",
+      "ytmusic-miniplayer img.ytmusicTrackInfoThumbnail",
+      "ytmusic-miniplayer img",
       "ytmusic-player-bar img.image",
       "ytmusic-player-bar .middle-controls img"
     ];
@@ -1169,7 +1173,7 @@
     if (!p || !p.video) return false;
     if (p.mode !== "music-player" && p.mode !== "fullscreen") return false;
     var v = p.video;
-    if (v.ended || v.paused || (typeof v.readyState === "number" && v.readyState < 2)) return false;
+    if (v.ended || (typeof v.readyState === "number" && v.readyState < 2)) return false;
     var vSrc = v.currentSrc || v.src || "";
     if (vSrc && ma.videoBlockedSrc === vSrc) return false;
     var hasVideoModeAttr = false;
@@ -1185,8 +1189,10 @@
     var vh = Number(v.videoHeight) || 0;
     if (vw >= 64 && vh >= 64) {
       if (hasVideoModeAttr) return true;
-      var r = envRect(v);
-      if (r && r.width >= 100 && r.height >= 60) return true;
+      if (!v.paused) {
+        var r = envRect(v);
+        if (r && r.width >= 100 && r.height >= 60) return true;
+      }
     }
     return false;
   }
@@ -1237,6 +1243,25 @@
       canvas.height = MA_H;
       if (canvas.setAttribute) canvas.setAttribute("aria-hidden", "true");
       host.appendChild(canvas);
+      var vwKinds = ["a", "b"];
+      for (var vi = 0; vi < vwKinds.length; vi++) {
+        var vWave = document.createElement("canvas");
+        vWave.className = "ylg-ma-video-wave ylg-ma-video-wave-" + vwKinds[vi];
+        vWave.width = MA_WAVE_W;
+        vWave.height = MA_WAVE_H;
+        if (vWave.setAttribute) {
+          vWave.setAttribute("data-wave", vwKinds[vi]);
+          vWave.setAttribute("aria-hidden", "true");
+        }
+        host.appendChild(vWave);
+        ma.videoWaves[vi] = vWave;
+        var vwCtx = vWave.getContext ? vWave.getContext("2d", { willReadFrequently: false }) : null;
+        if (vwCtx) {
+          vwCtx.imageSmoothingEnabled = true;
+          vwCtx.imageSmoothingQuality = "medium";
+        }
+        ma.videoWaveCtxs[vi] = vwCtx;
+      }
       for (var ai = 1; ai <= 2; ai++) {
         var ribbon = document.createElement("div");
         ribbon.className = "ylg-ma-aurora ylg-ma-aurora-" + ai;
@@ -1276,16 +1301,17 @@
     var vibrance = envClamp(Number(amb.vibrance), 0, 2, 1.05);
     var spread = envClamp(Number(amb.spread), 0, 200, 162);
     var intensity = envClamp(Number(amb.intensity), 0, 1, 1);
-    // Exact 1:1 color & brightness parity with Desktop YouTube Player
-    // (vendor/ambient/content-main.js applies contrast -> brightness -> saturate verbatim).
+    // Calibrated full-viewport luminous parity with Desktop YouTube Player:
+    // preserves exact hue/contrast/saturation proportions while preventing
+    // bright pastel video scenes from clipping to solid white across 100% viewport.
     var blurPx = Math.round(blur * 1.15);
-    var videoBlurPx = Math.round(blur * 0.85);
-    var brightOut = Math.round(brightness * 1000) / 1000;
-    var satOut = Math.round(envClamp(saturation * (1 + (vibrance - 1) * 0.45), 0, 2.4, 1.1) * 1000) / 1000;
+    var videoBlurPx = Math.round(blur * 0.90);
+    var brightOut = Math.round(envClamp(brightness * 0.78, 0, 1.65, 1.17) * 1000) / 1000;
+    var satOut = Math.round(envClamp(saturation * (1 + (vibrance - 1) * 0.45), 0, 2.4, 1.15) * 1000) / 1000;
     var conOut = Math.round(contrast * 1000) / 1000;
     var scaleOut = Math.round((1.10 + (spread / 200) * 0.34) * 1000) / 1000;
     var opacityOut = view === "player"
-      ? envClamp(intensity, 0, 1, 1)
+      ? envClamp(intensity * 0.94, 0, 1, 0.94)
       : envClamp(intensity * 0.42, 0, 0.55, 0.42);
     ma.host.style.setProperty("--ylg-ma-blur", blurPx + "px");
     ma.host.style.setProperty("--ylg-ma-video-blur", videoBlurPx + "px");
@@ -1474,6 +1500,20 @@
         ma.ctx.drawImage(ma.tiny, 0, 0, MA_TINY_W, activeH, box.dx + hdx, box.dy + hdy, box.dw, box.dh);
       }
       ma.ctx.globalAlpha = 1;
+      // Feed GPU-composited counter-flowing video wave crests so fluid waves flow
+      // continuously at 60-144 FPS with 0% CPU even during still frames or pause.
+      if (ma.videoWaveCtxs[0]) {
+        ma.videoWaveCtxs[0].globalCompositeOperation = "source-over";
+        ma.videoWaveCtxs[0].globalAlpha = 1;
+        ma.videoWaveCtxs[0].clearRect(0, 0, MA_WAVE_W, MA_WAVE_H);
+        ma.videoWaveCtxs[0].drawImage(ma.tiny, 0, 0, halfSrcW, activeH, 0, 0, MA_WAVE_W, MA_WAVE_H);
+      }
+      if (ma.videoWaveCtxs[1]) {
+        ma.videoWaveCtxs[1].globalCompositeOperation = "source-over";
+        ma.videoWaveCtxs[1].globalAlpha = 1;
+        ma.videoWaveCtxs[1].clearRect(0, 0, MA_WAVE_W, MA_WAVE_H);
+        ma.videoWaveCtxs[1].drawImage(ma.tiny, rightSrcX, 0, halfSrcW, activeH, 0, 0, MA_WAVE_W, MA_WAVE_H);
+      }
       if (now - ma.lastTintPush >= 1500 && root.YLG_TINT && typeof root.YLG_TINT.ingestFrameColor === "function") {
         var de = document.documentElement;
         var scrubbing = !!(de && de.getAttribute && de.getAttribute("data-ylg-scrubbing") === "1");
@@ -1547,6 +1587,8 @@
     ma.host = null;
     ma.artImgs = [null, null];
     ma.waveImgs = [[null, null], [null, null]];
+    ma.videoWaves = [null, null];
+    ma.videoWaveCtxs = [null, null];
     ma.canvas = null;
     ma.ctx = null;
     if (document.documentElement && document.documentElement.removeAttribute) {

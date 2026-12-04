@@ -29,7 +29,7 @@
     chipsBar: ["ytd-feed-filter-chip-bar-renderer", "#chips-wrapper", "yt-chip-cloud-renderer", "ytmusic-chip-cloud-renderer"],
     chip: ["yt-chip-cloud-chip-renderer", "ytd-chip-renderer", "ytmusic-chip-cloud-chip-renderer"],
     homeGrid: ["ytd-rich-grid-renderer", "ytmusic-browse-response"],
-    videoCard: ["ytd-rich-item-renderer", "ytd-video-renderer", "ytd-grid-video-renderer", "ytmusic-two-row-item-renderer"],
+    videoCard: ["ytd-rich-item-renderer", "ytd-video-renderer", "ytd-grid-video-renderer", "ytmusic-two-row-item-renderer", "yt-lockup-view-model"],
     thumb: ["a#thumbnail", "#thumbnail", "ytmusic-thumbnail-renderer"],
     // Player discovery stays centralized; combined candidates include recycled players.
     watchPage: ["ytd-watch-flexy", "ytmusic-player-page"],
@@ -49,8 +49,8 @@
     shortsPanel: ["ytd-shorts #page-navigation-container", "ytd-shorts"],
     popovers: ["ytd-popup-container tp-yt-iron-dropdown", "ytmusic-popup-container tp-yt-iron-dropdown", "tp-yt-iron-dropdown", "ytd-popup-container .ytd-popup-container"],
     toasts: ["yt-notification-action-renderer", "tp-yt-paper-toast"],
-    musicPlayerBar: ["ytmusic-player-bar"],
-    musicMiniGuide: ["ytmusic-mini-guide-renderer"]
+    musicPlayerBar: ["ytmusic-miniplayer", "ytmusic-player-bar"],
+    musicMiniGuide: ["#mini-guide", "ytmusic-mini-guide-renderer"]
   };
 
   var cache = {}; // name -> Element|null (valid until invalidate())

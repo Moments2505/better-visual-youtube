@@ -103,7 +103,7 @@
           if (g === generation && de && de.removeAttribute) {
             de.removeAttribute("data-ylg-player-transition");
           }
-        }, 420);
+        }, 320);
       }
       lastMusicOpen = open;
     } catch (eMusicState) {}
@@ -229,7 +229,7 @@
       layout = document.querySelector("ytmusic-app-layout");
       playerEl = document.querySelector("ytmusic-player");
       pageEl = document.querySelector("ytmusic-player-page");
-      barEl = document.querySelector("ytmusic-player-bar");
+      barEl = document.querySelector("ytmusic-miniplayer, ytmusic-player-bar");
     } catch (e) {}
     var uiState = (playerEl && playerEl.getAttribute && playerEl.getAttribute("player-ui-state")) || "";
     var fullscreen = document.fullscreenElement || uiState === "FULLSCREEN" ||

@@ -495,11 +495,12 @@ test("ambient-controller runs YTM Song crossfade, Video GPU canvas + Single Fram
   assert.equal(A.stats().music.view, "player");
   assert.equal(A.stats().music.source, "video");
   assert.equal(host.getAttribute("data-source"), "video");
-  // Exact 1:1 Desktop YouTube Player brightness / contrast / opacity parity
-  assert.equal(host.style.getPropertyValue("--ylg-ma-brightness"), "1.4", "brightness maps 1:1 with YouTube Player");
+  // Calibrated full-viewport luminous parity (prevents blinding white blowout on bright anime frames)
+  assert.equal(host.style.getPropertyValue("--ylg-ma-brightness"), "1.092", "calibrated full-viewport brightness scales smoothly with user brightness (1.4 * 0.78)");
   assert.equal(host.style.getPropertyValue("--ylg-ma-contrast"), "1", "contrast maps 1:1 with YouTube Player");
-  assert.equal(host.style.getPropertyValue("--ylg-ma-opacity"), "1", "player opacity maps 1:1 with intensity=1");
-  assert.ok(drawCount >= 2, "Video mode draws tiny + upscaled canvas");
+  assert.equal(host.style.getPropertyValue("--ylg-ma-opacity"), "0.94", "player opacity balances richness and chrome contrast");
+  assert.equal(host.querySelectorAll("canvas.ylg-ma-video-wave").length, 2, "two GPU-composited counter-flowing video wave canvases mounted");
+  assert.ok(drawCount >= 4, "Video mode draws tiny, upscaled canvas, and both GPU video wave crests");
   assert.equal(fedColors.length, 1, "Single Frame Bus pushes RGB to YLG_TINT");
   assert.deepEqual(fedColors[0], { r: 200, g: 110, b: 60 });
   assert.equal(typeof rvfcCb, "function", "rVFC loop armed in Video mode");
@@ -734,8 +735,13 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
   );
   assert.match(
     css,
-    /ytmusic-guide-renderer\[is-collapsed\][\s\S]*?bottom:\s*3px/,
+    /ytmusic-guide-renderer\[is-collapsed\][\s\S]*?bottom:\s*4px/,
     "collapsed mini-guide active indicator sits centered at the bottom so it never overlaps text"
+  );
+  assert.match(
+    css,
+    /#mini-guide[\s\S]*?overflow-x:\s*hidden\s*!important/,
+    "collapsed mini-guide never spawns a horizontal scrollbar"
   );
   assert.match(
     css,
@@ -754,13 +760,23 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
   );
   assert.match(
     css,
-    /--ytmusic-player-bar-background:\s*transparent\s*!important/,
-    "player bar overrides --ytmusic-player-bar-background so translucent glass shows through"
+    /:is\(ytmusic-player-bar,\s*ytmusic-miniplayer\)[\s\S]*?--ytmusic-player-bar-background:\s*transparent\s*!important/,
+    "both legacy ytmusic-player-bar and 2026 ytmusic-miniplayer receive translucent Liquid Glass"
   );
   assert.match(
     css,
-    /ytmusic-app-layout\[player-page-open\]\s+#browse-page\s*\{[^}]*visibility:\s*hidden\s*!important/,
-    "browse page hides behind Now Playing after slide transition settles so Home content never bleeds through"
+    /ytmusic-app-layout\[is-contained-content-layout-enabled\]:not\(\[player-page-open\]\)\s*>\s*#content[\s\S]*?height:\s*100vh\s*!important/,
+    "contained browse scrollport extends to 100vh so scrolling cards refract behind ytmusic-miniplayer"
+  );
+  assert.match(
+    css,
+    /\.background-gradient\.ytmusic-browse-response[\s\S]*?background-color:\s*transparent\s*!important/,
+    "opaque #030303 browse gradient is neutralized so Daylight Sky shines without horizontal seams"
+  );
+  assert.match(
+    css,
+    /ytmusic-fullbleed-thumbnail-renderer[\s\S]*?mask-image:\s*linear-gradient/,
+    "top mood banner bottom edge dissolves softly into Daylight Sky"
   );
   assert.match(
     css,
@@ -774,6 +790,11 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
   );
   assert.match(
     css,
+    /#ylg-music-ambient\[data-source="video"\]\s+\.ylg-ma-video-wave-a\s*\{[^}]*animation-play-state:\s*running/,
+    "GPU-composited Video wave crests flow continuously even on still frames or pause"
+  );
+  assert.match(
+    css,
     /\[data-ylg-lowfx="true"\]\s+#ylg-music-ambient\s+\.ylg-ma-wave/,
     "LowFX disables extra wave & aurora layers cleanly"
   );
@@ -781,6 +802,16 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
     css,
     /contrast\(var\(--ylg-ma-contrast[\s\S]*?brightness\(var\(--ylg-ma-brightness[\s\S]*?saturate\(var\(--ylg-ma-saturate/,
     "YTM ambient uses exact Desktop YouTube Player contrast -> brightness -> saturate filter order"
+  );
+  assert.match(
+    css,
+    /ytmusic-player\s+\.html5-video-container\s*\{[^}]*overflow:\s*visible\s*!important/,
+    "CRITICAL: zero-height .html5-video-container MUST keep overflow:visible so absolute <video> is never clipped invisible"
+  );
+  assert.doesNotMatch(
+    css,
+    /\.html5-video-container[^}]*overflow:\s*hidden/,
+    "CRITICAL: never apply overflow:hidden to .html5-video-container"
   );
   assert.match(
     css,
@@ -799,18 +830,23 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
   );
   assert.match(
     css,
-    /\[data-ylg-player-transition="1"\][\s\S]*?backdrop-filter:\s*none\s*!important/,
-    "heavy backdrop blur pauses during 420ms miniplayer <-> full player transition for stutter-free animation"
+    /\[data-ylg-player-transition="1"\][\s\S]*?#ylg-music-ambient[\s\S]*?animation-play-state:\s*paused\s*!important/,
+    "ambient waves pause cleanly during native miniplayer <-> full player slide without flashing backdrop-filter"
   );
   assert.match(
     css,
-    /\[data-ylg-cinema-idle="true"\][\s\S]*?tp-yt-app-drawer#guide[\s\S]*?ytmusic-player-bar/,
-    "Immersive Cinema auto-dims left sidebar, nav bar, side panel, and bottom player bar"
+    /\[data-ylg-cinema-idle="true"\][\s\S]*?tp-yt-app-drawer#guide[\s\S]*?ytmusic-miniplayer[\s\S]*?ytmusic-player-bar/,
+    "Immersive Cinema auto-dims left sidebar, nav bar, side panel, ytmusic-miniplayer, and legacy ytmusic-player-bar"
   );
   assert.match(
     css,
-    /\[data-ylg-motion="on"\]\[data-ylg-hover="on"\]\s+ytmusic-two-row-item-renderer:is\(:hover,\s*:focus-within\)/,
-    "YTM cards lift smoothly on hover and respect motion/hover toggles"
+    /\[data-ylg-motion="on"\]\[data-ylg-hover="on"\]\s+:is\(\s*ytmusic-two-row-item-renderer,\s*yt-lockup-view-model\s*\):is\(:hover,\s*:focus-within\)/,
+    "both legacy carousel cards and 2026 Home yt-lockup-view-model cards lift smoothly on hover"
+  );
+  assert.match(
+    css,
+    /ytmusic-miniplayer\s+button\.ytSpecButtonShapeNextHost[\s\S]*?scale:\s*1\.10/,
+    "2026 ytmusic-miniplayer Wiz buttons use safe CSS scale hover spring without breaking native transforms"
   );
   assert.match(css, /prefers-reduced-motion:\s*reduce/, "reduced-motion media query present");
   assert.match(css, /prefers-reduced-transparency:\s*reduce/, "reduced-transparency media query present");

@@ -495,7 +495,7 @@
     applyTintChannels(de, "media", chromeState.accent);
   }
 
-  var WATCH_RIM_SELECTOR = "ytd-watch-flexy ytd-watch-metadata, ytd-watch-flexy #secondary, ytd-watch-flexy ytd-playlist-panel-renderer, ytd-watch-flexy ytd-comments, ytd-watch-flexy ytd-engagement-panel-section-list-renderer, ytd-watch-flexy ytd-live-chat-frame, ytd-miniplayer, ytmusic-player-bar, ytmusic-player-page #side-panel, ytmusic-nav-bar, ytmusic-guide-renderer";
+  var WATCH_RIM_SELECTOR = "ytd-watch-flexy ytd-watch-metadata, ytd-watch-flexy #secondary, ytd-watch-flexy ytd-playlist-panel-renderer, ytd-watch-flexy ytd-comments, ytd-watch-flexy ytd-engagement-panel-section-list-renderer, ytd-watch-flexy ytd-live-chat-frame, ytd-miniplayer, ytmusic-miniplayer, ytmusic-player-bar, ytmusic-player-page #side-panel, ytmusic-nav-bar, ytmusic-guide-renderer";
 
   function isYouTubeMusicDocument(doc) {
     try {
