@@ -152,63 +152,229 @@ html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 5;
   pointer-events: none;
   background: radial-gradient(
     ellipse 94% 90% at 36% 46%,
-    rgba(4, 4, 8, 0.04) 0%,
-    rgba(4, 4, 8, 0.18) 64%,
-    rgba(4, 4, 8, 0.44) 100%
+    rgba(4, 4, 8, 0.05) 0%,
+    rgba(4, 4, 8, 0.20) 64%,
+    rgba(4, 4, 8, 0.46) 100%
   );
+}
+
+/* Continuous GPU-compositor fluid wave keyframes (strictly transform/opacity;
+   coprime harmonic periods prevent repetitive loops & avoid re-rasterizing blur) */
+@keyframes ylg-ma-base-wave {
+  0%, 100% {
+    transform: translate3d(-4%, -3%, 0) scale(0.97) rotate(-3.5deg);
+  }
+  33% {
+    transform: translate3d(4.5%, -1.5%, 0) scale(1.05) rotate(3.8deg);
+  }
+  66% {
+    transform: translate3d(-2%, 4%, 0) scale(1.01) rotate(-2deg);
+  }
+}
+
+@keyframes ylg-ma-wave-flow-a {
+  0%, 100% {
+    transform: translate3d(-14%, -8%, 0) scale(1.22, 0.88) rotate(-18deg);
+  }
+  35% {
+    transform: translate3d(22%, 14%, 0) scale(0.92, 1.26) rotate(20deg);
+  }
+  70% {
+    transform: translate3d(4%, -14%, 0) scale(1.18, 0.96) rotate(-5deg);
+  }
+}
+
+@keyframes ylg-ma-wave-flow-b {
+  0%, 100% {
+    transform: translate3d(16%, 12%, 0) scale(0.90, 1.24) rotate(22deg);
+  }
+  40% {
+    transform: translate3d(-22%, -10%, 0) scale(1.26, 0.86) rotate(-18deg);
+  }
+  72% {
+    transform: translate3d(-4%, 16%, 0) scale(1.06, 1.16) rotate(8deg);
+  }
+}
+
+@keyframes ylg-ma-video-tide {
+  0%, 100% {
+    transform: translate3d(-2.5%, -1.8%, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(2.5%, 2%, 0) scale(1.10);
+  }
+}
+
+@keyframes ylg-ma-aurora-sweep-1 {
+  0%, 100% {
+    transform: translate3d(-18%, -10%, 0) scale(1.20, 0.86) rotate(-14deg);
+  }
+  50% {
+    transform: translate3d(18%, 12%, 0) scale(0.96, 1.24) rotate(12deg);
+  }
+}
+
+@keyframes ylg-ma-aurora-sweep-2 {
+  0%, 100% {
+    transform: translate3d(16%, 14%, 0) scale(0.94, 1.22) rotate(16deg);
+  }
+  50% {
+    transform: translate3d(-16%, -12%, 0) scale(1.24, 0.88) rotate(-15deg);
+  }
 }
 
 html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-art {
   position: absolute;
-  inset: -14%;
-  width: 128%;
-  height: 128%;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
   object-fit: cover;
   object-position: center;
   opacity: 0;
   z-index: 1;
-  transform: scale(var(--ylg-ma-scale, 1.24)) translateZ(0);
+  scale: var(--ylg-ma-scale, 1.22);
+  transform: translateZ(0);
   filter:
     blur(var(--ylg-ma-blur, 56px))
-    saturate(var(--ylg-ma-saturate, 1.72))
-    brightness(var(--ylg-ma-brightness, 1.12))
+    saturate(var(--ylg-ma-saturate, 1.65))
+    brightness(var(--ylg-ma-brightness, 1.04))
     contrast(var(--ylg-ma-contrast, 1.06));
   transition: opacity 720ms var(--ylg-spring-smooth, cubic-bezier(0.22, 1, 0.36, 1));
+  animation: ylg-ma-base-wave 18s ease-in-out infinite;
+  animation-play-state: paused;
   pointer-events: none;
   user-select: none;
 }
 
 html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-source="art"] .ylg-ma-art[data-active="1"] {
-  opacity: var(--ylg-ma-opacity, 0.86);
+  opacity: var(--ylg-ma-opacity, 0.84);
+  will-change: transform;
+  animation-play-state: running;
+}
+
+/* Counter-flowing organic artwork wave crests (zero extra requests, zero CORS) */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-wave {
+  position: absolute;
+  object-fit: cover;
+  opacity: 0;
+  z-index: 2;
+  mix-blend-mode: screen;
+  filter:
+    blur(calc(var(--ylg-ma-blur, 56px) * 1.08))
+    saturate(calc(var(--ylg-ma-saturate, 1.65) * 1.12))
+    brightness(var(--ylg-ma-brightness, 1.04));
+  transition: opacity 780ms var(--ylg-spring-smooth, cubic-bezier(0.22, 1, 0.36, 1));
+  animation-play-state: paused;
+  pointer-events: none;
+  user-select: none;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-wave-a {
+  width: 92%;
+  height: 82%;
+  left: -10%;
+  top: -8%;
+  object-position: 18% 22%;
+  border-radius: 46% 54% 50% 50% / 56% 42% 58% 44%;
+  animation: ylg-ma-wave-flow-a 13s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-wave-b {
+  width: 88%;
+  height: 78%;
+  right: -12%;
+  bottom: -10%;
+  object-position: 82% 78%;
+  border-radius: 54% 46% 56% 44% / 44% 58% 42% 56%;
+  animation: ylg-ma-wave-flow-b 9.5s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-source="art"] .ylg-ma-wave-a[data-active="1"] {
+  opacity: calc(var(--ylg-ma-opacity, 0.84) * 0.56);
+  will-change: transform;
+  animation-play-state: running;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-source="art"] .ylg-ma-wave-b[data-active="1"] {
+  opacity: calc(var(--ylg-ma-opacity, 0.84) * 0.46);
+  will-change: transform;
+  animation-play-state: running;
 }
 
 html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-video {
   position: absolute;
-  inset: -6%;
-  width: 112%;
-  height: 112%;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
   display: block;
-  z-index: 2;
+  z-index: 3;
   opacity: 0;
   transform: translateZ(0);
   filter:
     blur(var(--ylg-ma-video-blur, 34px))
-    saturate(var(--ylg-ma-saturate, 1.75))
-    brightness(var(--ylg-ma-brightness, 1.15))
+    saturate(var(--ylg-ma-saturate, 1.65))
+    brightness(var(--ylg-ma-brightness, 1.06))
     contrast(var(--ylg-ma-contrast, 1.06));
   transition: opacity 420ms ease-out;
+  animation: ylg-ma-video-tide 14s ease-in-out infinite;
+  animation-play-state: paused;
   pointer-events: none;
 }
 
 html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-source="video"] .ylg-ma-video {
-  opacity: var(--ylg-ma-opacity, 0.88);
+  opacity: var(--ylg-ma-opacity, 0.86);
+  will-change: transform;
+  animation-play-state: running;
+}
+
+/* Continuous luminous liquid-light wave ribbons shared across Song & Video modes */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-aurora {
+  position: absolute;
+  inset: -26%;
+  width: 152%;
+  height: 152%;
+  z-index: 4;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  will-change: transform;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-aurora-1 {
+  opacity: calc(var(--ylg-ma-opacity, 0.84) * 0.34);
+  background: radial-gradient(
+    ellipse 54% 26% at 38% 42%,
+    rgba(var(--ylg-ambient-rim, 255, 255, 255), 0.38) 0%,
+    color-mix(in srgb, var(--ylg-accent, #f59e0b) 24%, transparent) 44%,
+    transparent 74%
+  );
+  animation: ylg-ma-aurora-sweep-1 11s ease-in-out infinite;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-aurora-2 {
+  opacity: calc(var(--ylg-ma-opacity, 0.84) * 0.28);
+  background: radial-gradient(
+    ellipse 48% 24% at 64% 58%,
+    rgba(var(--ylg-ambient-rim, 255, 255, 255), 0.32) 0%,
+    rgba(255, 255, 255, 0.10) 42%,
+    transparent 74%
+  );
+  animation: ylg-ma-aurora-sweep-2 7.5s ease-in-out infinite;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] #ylg-music-ambient .ylg-ma-wave,
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] #ylg-music-ambient .ylg-ma-aurora {
+  display: none !important;
 }
 
 html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] #ylg-music-ambient .ylg-ma-art {
+  animation: none !important;
+  will-change: auto;
   filter:
     blur(34px)
     saturate(var(--ylg-ma-saturate, 1.5))
@@ -216,6 +382,8 @@ html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] #ylg
 }
 
 html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] #ylg-music-ambient .ylg-ma-video {
+  animation: none !important;
+  will-change: auto;
   filter:
     saturate(var(--ylg-ma-saturate, 1.5))
     brightness(var(--ylg-ma-brightness, 1.05));
@@ -789,7 +957,9 @@ html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] :is(
 @layer ylg-a11y {
   @media (prefers-reduced-motion: reduce) {
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-art,
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-wave,
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-video,
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-aurora,
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-bar :is(tp-yt-paper-icon-button, yt-icon-button, #play-pause-button),
     html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-app-layout[player-page-open] :is(ytmusic-nav-bar, ytmusic-player-page #side-panel) {
       transition: none !important;

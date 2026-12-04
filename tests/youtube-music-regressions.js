@@ -463,14 +463,26 @@ test("ambient-controller runs YTM Song crossfade, Video GPU canvas + Single Fram
   assert.equal(imgs.length, 2, "two crossfade artwork slots");
   assert.equal(imgs[0].getAttribute("data-active"), "1");
   assert.equal(imgs[0].getAttribute("src"), "https://lh3.googleusercontent.com/track-alpha=w544-h544");
+  const waves = host.querySelectorAll("img.ylg-ma-wave");
+  assert.equal(waves.length, 4, "two counter-flowing wave crests per crossfade slot");
+  assert.equal(waves[0].getAttribute("data-active"), "1");
+  assert.equal(waves[1].getAttribute("data-active"), "1");
+  assert.equal(waves[0].getAttribute("src"), "https://lh3.googleusercontent.com/track-alpha=w544-h544");
+  const auroras = host.querySelectorAll(".ylg-ma-aurora");
+  assert.equal(auroras.length, 2, "two continuous liquid-light aurora wave ribbons");
   assert.equal(drawCount, 0, "Song mode performs 0 video canvas draws");
 
-  // 2) Track switch crossfades slot 0 -> slot 1 cleanly
+  // 2) Track switch crossfades slot 0 -> slot 1 cleanly (including wave crests)
   dom.songImg.setAttribute("src", "https://lh3.googleusercontent.com/track-beta=w544-h544");
   flushIntervals();
   assert.equal(imgs[1].getAttribute("data-active"), "1");
   assert.equal(imgs[1].getAttribute("src"), "https://lh3.googleusercontent.com/track-beta=w544-h544");
   assert.equal(imgs[0].hasAttribute("data-active"), false);
+  assert.equal(waves[2].getAttribute("data-active"), "1");
+  assert.equal(waves[3].getAttribute("data-active"), "1");
+  assert.equal(waves[2].getAttribute("src"), "https://lh3.googleusercontent.com/track-beta=w544-h544");
+  assert.equal(waves[0].hasAttribute("data-active"), false);
+  assert.equal(waves[1].hasAttribute("data-active"), false);
 
   // 3) Open Now Playing in Video mode -> switches to GPU canvas + feeds Single Frame Bus
   navMode = "music-player";
@@ -745,6 +757,21 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
     css,
     /ytmusic-app-layout\[player-page-open\]\s+#browse-page\s*\{[^}]*visibility:\s*hidden\s*!important/,
     "browse page hides behind Now Playing so Home content never bleeds through ambient glow"
+  );
+  assert.match(
+    css,
+    /@keyframes\s+ylg-ma-base-wave[\s\S]*@keyframes\s+ylg-ma-wave-flow-a[\s\S]*@keyframes\s+ylg-ma-wave-flow-b[\s\S]*@keyframes\s+ylg-ma-aurora-sweep-1/,
+    "continuous GPU wave keyframes power flowing Song & Video ambient light"
+  );
+  assert.match(
+    css,
+    /#ylg-music-ambient\[data-source="art"\]\s+\.ylg-ma-wave-a\[data-active="1"\]\s*\{[^}]*animation-play-state:\s*running/,
+    "active Song wave layers run smoothly while inactive/Video slots stay paused"
+  );
+  assert.match(
+    css,
+    /\[data-ylg-lowfx="true"\]\s+#ylg-music-ambient\s+\.ylg-ma-wave/,
+    "LowFX disables extra wave & aurora layers cleanly"
   );
   assert.match(css, /prefers-reduced-motion:\s*reduce/, "reduced-motion media query present");
   assert.match(css, /prefers-reduced-transparency:\s*reduce/, "reduced-transparency media query present");

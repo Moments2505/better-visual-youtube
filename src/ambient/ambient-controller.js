@@ -1066,19 +1066,20 @@
   }
 
   /* ==========================================================================
-     YOUTUBE MUSIC AMBIENT LIGHT ENGINE (Dual Album-Art Crossfade + Video GPU)
-     - Song mode: 2-slot GPU-composited blurred artwork crossfade (0% CPU loop,
-       zero CORS taint failures).
-     - Video mode: Player-aligned GPU bilinear-upscaled canvas (128x72 via 24x14)
-       honoring fpsLimit (1-60 FPS) with atmospheric wash + edge-aligned halo,
-       feeding Single Frame Bus (YLG_TINT) using vibrant lit pixels, and falling
-       back cleanly to artwork on DRM/CORS protection.
+     YOUTUBE MUSIC AMBIENT LIGHT ENGINE (Continuous Fluid Wave — Song & Video)
+     - Song mode: 2-slot GPU-composited blurred artwork base + 2 counter-flowing
+       organic chromatic wave crests + 2 liquid-light aurora ribbons (0% CPU
+       frame loop, zero CORS taint failures, coprime harmonic periods).
+     - Video mode: Live 128x72 (via 24x14) counter-flowing 2-pass video color
+       wave behind a gently breathing radially feathered player-aligned halo,
+       layered with compositor aurora wave ribbons & Single Frame Bus tinting.
      ========================================================================== */
   var MA_W = 128, MA_H = 72, MA_TINY_W = 24, MA_TINY_H = 14;
   var ma = {
     active: false,
     host: null,
     artImgs: [null, null],
+    waveImgs: [[null, null], [null, null]],
     activeSlot: 0,
     artSrc: "",
     canvas: null,
@@ -1215,6 +1216,20 @@
         }
         host.appendChild(img);
         ma.artImgs[slot] = img;
+        var waveKinds = ["a", "b"];
+        for (var wk = 0; wk < waveKinds.length; wk++) {
+          var wImg = document.createElement("img");
+          wImg.className = "ylg-ma-wave ylg-ma-wave-" + waveKinds[wk];
+          if (wImg.setAttribute) {
+            wImg.setAttribute("data-slot", String(slot));
+            wImg.setAttribute("data-wave", waveKinds[wk]);
+            wImg.setAttribute("alt", "");
+            wImg.setAttribute("aria-hidden", "true");
+            wImg.setAttribute("decoding", "async");
+          }
+          host.appendChild(wImg);
+          ma.waveImgs[slot][wk] = wImg;
+        }
       }
       var canvas = document.createElement("canvas");
       canvas.className = "ylg-ma-video";
@@ -1222,6 +1237,12 @@
       canvas.height = MA_H;
       if (canvas.setAttribute) canvas.setAttribute("aria-hidden", "true");
       host.appendChild(canvas);
+      for (var ai = 1; ai <= 2; ai++) {
+        var ribbon = document.createElement("div");
+        ribbon.className = "ylg-ma-aurora ylg-ma-aurora-" + ai;
+        if (ribbon.setAttribute) ribbon.setAttribute("aria-hidden", "true");
+        host.appendChild(ribbon);
+      }
       ma.host = host;
       ma.canvas = canvas;
       ma.ctx = canvas.getContext ? canvas.getContext("2d", { willReadFrequently: false }) : null;
@@ -1257,7 +1278,7 @@
     var intensity = envClamp(Number(amb.intensity), 0, 1, 1);
     var blurPx = Math.round(48 + (blur / 140) * 52);
     var videoBlurPx = Math.round(32 + (blur / 140) * 34);
-    var brightOut = Math.round((0.50 + brightness * 0.28) * 1000) / 1000;
+    var brightOut = Math.round((0.46 + brightness * 0.27) * 1000) / 1000;
     var satOut = Math.round(Math.max(0.4, saturation * (0.72 + vibrance * 0.28) * 1.48) * 1000) / 1000;
     var conOut = Math.round((0.94 + contrast * 0.12) * 1000) / 1000;
     var scaleOut = Math.round((1.14 + (spread / 200) * 0.28) * 1000) / 1000;
@@ -1284,14 +1305,26 @@
     var nextSrc = findMusicArtworkSrc();
     if (!nextSrc || nextSrc === ma.artSrc) return;
     var nextSlot = ma.artSrc ? (1 - ma.activeSlot) : 0;
+    var prevSlot = 1 - nextSlot;
     var nextImg = ma.artImgs[nextSlot];
-    var prevImg = ma.artImgs[1 - nextSlot];
+    var prevImg = ma.artImgs[prevSlot];
     if (nextImg) {
       nextImg.setAttribute("src", nextSrc);
       nextImg.setAttribute("data-active", "1");
     }
     if (prevImg && prevImg !== nextImg) {
       prevImg.removeAttribute("data-active");
+    }
+    var nextWaves = ma.waveImgs[nextSlot] || [];
+    var prevWaves = ma.waveImgs[prevSlot] || [];
+    for (var i = 0; i < nextWaves.length; i++) {
+      if (nextWaves[i]) {
+        nextWaves[i].setAttribute("src", nextSrc);
+        nextWaves[i].setAttribute("data-active", "1");
+      }
+      if (prevWaves[i] && prevWaves[i] !== nextWaves[i]) {
+        prevWaves[i].removeAttribute("data-active");
+      }
     }
     ma.activeSlot = nextSlot;
     ma.artSrc = nextSrc;
@@ -1390,24 +1423,53 @@
         ma.halo = hc;
         ma.haloCtx = hc.getContext ? hc.getContext("2d", { willReadFrequently: false }) : null;
       }
+      var t = now * 0.001;
+      var activeH = Math.max(4, Math.round(MA_TINY_H * 0.86));
+      var wx1 = Math.sin(t * 0.62) * 12;
+      var wy1 = Math.cos(t * 0.45) * 9;
+      var ws1 = 1.18 + Math.sin(t * 0.41) * 0.06;
+      var w1W = MA_W * ws1;
+      var w1H = MA_H * ws1;
+      var w1X = (MA_W - w1W) / 2 + wx1;
+      var w1Y = (MA_H - w1H) / 2 + wy1;
       ma.ctx.globalCompositeOperation = "source-over";
       ma.ctx.clearRect(0, 0, MA_W, MA_H);
-      // Layer 1: Seamless atmospheric room wash
-      ma.ctx.globalAlpha = 0.62;
-      ma.ctx.drawImage(ma.tiny, -10, -8, MA_W + 20, MA_H + 16);
-      // Layer 2: Radially feathered player-aligned edge halo (zero box seam!)
+      // Layer 1A: Hue-pure atmospheric room wash (excludes dark bottom visualizer strip)
+      ma.ctx.globalAlpha = 0.68;
+      ma.ctx.drawImage(ma.tiny, 0, 0, MA_TINY_W, activeH, w1X, w1Y, w1W, w1H);
+      // Layer 1B: Counter-phase same-side chromatic swells (left & right roll in opposite
+      // vertical/diagonal waves while preserving pure side hues — zero muddy cancellation!)
+      var halfSrcW = Math.max(4, Math.round(MA_TINY_W * 0.58));
+      var rightSrcX = Math.max(0, MA_TINY_W - halfSrcW);
+      var waveDy = Math.sin(t * 0.96) * 18;
+      var waveDx = Math.cos(t * 0.70) * 14;
+      var swellH = MA_H * (1.06 + Math.sin(t * 0.82) * 0.14);
+      ma.ctx.globalCompositeOperation = "screen";
+      ma.ctx.globalAlpha = 0.36;
+      ma.ctx.drawImage(
+        ma.tiny, 0, 0, halfSrcW, activeH,
+        -16 + waveDx, (MA_H - swellH) / 2 + waveDy, MA_W * 0.72, swellH
+      );
+      ma.ctx.drawImage(
+        ma.tiny, rightSrcX, 0, halfSrcW, activeH,
+        MA_W * 0.34 - waveDx, (MA_H - swellH) / 2 - waveDy, MA_W * 0.78, swellH
+      );
+      // Layer 2: Radially feathered player-aligned edge halo with subtle organic tide
+      var hdx = Math.sin(t * 0.53) * 3.5;
+      var hdy = Math.cos(t * 0.43) * 2.5;
+      ma.ctx.globalCompositeOperation = "source-over";
       if (ma.haloCtx) {
         ma.haloCtx.globalCompositeOperation = "source-over";
         ma.haloCtx.clearRect(0, 0, MA_W, MA_H);
-        ma.haloCtx.drawImage(ma.tiny, box.dx, box.dy, box.dw, box.dh);
+        ma.haloCtx.drawImage(ma.tiny, 0, 0, MA_TINY_W, activeH, box.dx + hdx, box.dy + hdy, box.dw, box.dh);
         ma.haloCtx.globalCompositeOperation = "destination-in";
         ma.haloCtx.drawImage(ensureMusicHaloMask(box), 0, 0, MA_W, MA_H);
         ma.haloCtx.globalCompositeOperation = "source-over";
-        ma.ctx.globalAlpha = 0.92;
+        ma.ctx.globalAlpha = 0.86;
         ma.ctx.drawImage(ma.halo, 0, 0, MA_W, MA_H);
       } else {
-        ma.ctx.globalAlpha = 0.85;
-        ma.ctx.drawImage(ma.tiny, box.dx, box.dy, box.dw, box.dh);
+        ma.ctx.globalAlpha = 0.82;
+        ma.ctx.drawImage(ma.tiny, 0, 0, MA_TINY_W, activeH, box.dx + hdx, box.dy + hdy, box.dw, box.dh);
       }
       ma.ctx.globalAlpha = 1;
       if (now - ma.lastTintPush >= 1500 && root.YLG_TINT && typeof root.YLG_TINT.ingestFrameColor === "function") {
@@ -1482,6 +1544,7 @@
     }
     ma.host = null;
     ma.artImgs = [null, null];
+    ma.waveImgs = [[null, null], [null, null]];
     ma.canvas = null;
     ma.ctx = null;
     if (document.documentElement && document.documentElement.removeAttribute) {

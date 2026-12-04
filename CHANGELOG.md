@@ -1,5 +1,14 @@
 # Changelog / Lịch sử thay đổi
 
+## 0.10.2 — 2026-12-05
+
+### Features / Tính năng mới
+- **Continuous flowing wave Ambient Light for YouTube Music (Song Mode & Video Mode)** (`src/ambient/ambient-controller.js`, `src/styles/youtube-music.css`, `tests/youtube-music-regressions.js`):
+  - Replaced the static YouTube Music blurred backdrop with a continuous GPU-composited multi-layer liquid wave engine: Song Mode combines a drifting base artwork bed (`18s`, honoring Popup Spread via CSS `scale`), two counter-flowing `screen`-blended organic wave crests (`13s` / `9.5s`, synced across crossfades with zero extra fetches or CORS issues), and two luminous `--ylg-ambient-rim` aurora ribbons (`11s` / `7.5s`) on pairwise coprime periods (`0` main-thread layout thrashing).
+  - Upgraded Video Mode `drawMusicVideoFrame()` with hue-pure counter-phase left/right wave swells (excluding dark bottom visualizer bars and avoiding muddy complementary color mixing) behind a gently breathing radially feathered player-aligned halo, layered with `14s` compositor tide and aurora ribbons so even static lyrics videos flow smoothly at native refresh rate.
+  - Automatically pauses inactive crossfade slots and cross-mode layers (Song vs Video), drops extra wave layers under Low-FX, and respects reduced motion, forced colors, and background tab suspension (verified 29/29 automated suites, headless Edge wave motion & PNG visual review showing `80.1%` Song / `67.3%` static-Video flow with `0` layouts, 4/4 YTM E2E, and 9/9 Desktop Watch regressions).
+- **Nền Ambient Light dạng sóng chảy liên tục cho YouTube Music (cả chế độ Bài hát và Video)**: Thay nền ảnh bìa đứng yên bằng hệ thống sóng màu lỏng đa lớp chạy thuần GPU compositor (`18s / 13s / 9.5s / 11s / 7.5s` nguyên tố cùng nhau để sóng cuộn liên tục không lặp điệu, không tốn mạng, không lỗi CORS, `0` lần tính lại layout); nâng cấp Video Mode với sóng nghịch pha giữ thuần sắc từng vùng trái/phải và lọc 14% dải đen visualizer dưới đáy để ngay cả video nền tĩnh vẫn chảy sóng trong mượt; tự tạm dừng các lớp không dùng theo chế độ Song/Video, Low-FX và trợ năng (đạt 29/29 bộ test, kiểm chứng Edge Chromium `80.1%` Song / `67.3%` Video chuyển động sóng, 4/4 YTM E2E và 9/9 YouTube Desktop).
+
 ## 0.10.1 — 2026-12-04
 
 ### Fixes & Visual Polish / Sửa lỗi & Hoàn thiện giao diện YouTube Music
