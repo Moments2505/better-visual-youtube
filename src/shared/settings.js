@@ -75,6 +75,7 @@
     "respectReducedMotion": false,
     "theme": "dark",
     "tint": "auto",
+    "youtubeMusicEnabled": true,
     "zenWatch": true
   };
 
@@ -583,12 +584,15 @@
     var px = function (n) { return Math.round(n * 100) / 100 + "px"; };
     var setProp = function (k, v) { de.style.setProperty(k, v); };
 
+    var isMusic = isYouTubeMusicDocument(doc);
+    var effectiveEnabled = isMusic ? !!(s.enabled && s.youtubeMusicEnabled !== false) : !!s.enabled;
+
     if (de.setAttribute) {
-      de.setAttribute("data-ylg-site", isYouTubeMusicDocument(doc) ? "music" : "youtube");
+      de.setAttribute("data-ylg-site", isMusic ? "music" : "youtube");
     }
 
     var opt = s.optics || {};
-    var opticsOn = !!(s.enabled !== false && opt.enabled !== false);
+    var opticsOn = !!(effectiveEnabled && opt.enabled !== false);
     de.setAttribute("data-ylg-optics", opticsOn ? "on" : "off");
     de.setAttribute("data-ylg-optics-request-aberration", (opticsOn && opt.aberration !== false) ? "1" : "0");
     de.setAttribute("data-ylg-optics-request-magnify", (opticsOn && opt.magnify !== false) ? "1" : "0");
@@ -596,7 +600,7 @@
     // --ylg-aberration-px is intentionally NOT written any more: schema 8 audit
     // confirmed no stylesheet consumes it (the optics layer reads the
     // data-ylg-optics-request-* attributes and its own inline props instead).
-    de.setAttribute("data-ylg-enabled", s.enabled ? "true" : "false");
+    de.setAttribute("data-ylg-enabled", effectiveEnabled ? "true" : "false");
     // Glass is an explicit visual preference. System mode can opt into solid
     // surfaces; forced-colour palettes remain controlled by their own CSS.
     de.setAttribute("data-ylg-system-motion", s.respectReducedMotion ? "follow" : "ignore");
@@ -609,19 +613,19 @@
     // while interface motion is off. Re-enabling motion restores that choice.
     de.setAttribute("data-ylg-hover", s.motion && s.hoverEffects ? "on" : "off");
 
-    // Ambient gate is INDEPENDENT of glass styling; master toggle gates both.
-    var ambOn = !!(s.enabled && s.ambientLight && s.ambientLight.enabled);
+    // Ambient gate is INDEPENDENT of glass styling; master + site toggle gate both.
+    var ambOn = !!(effectiveEnabled && s.ambientLight && s.ambientLight.enabled);
     de.setAttribute("data-ylg-ambient", ambOn ? "on" : "off");
     de.setAttribute("data-ylg-ambient-quality", s.ambientLight.quality);
     applyAmbientRim(doc, !!(ambOn && s.ambientLight.glassSync));
 
-    if (s.enabled && s.hideShortsShelf) de.setAttribute("data-ylg-hide-shorts", "true");
+    if (effectiveEnabled && s.hideShortsShelf) de.setAttribute("data-ylg-hide-shorts", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-hide-shorts");
-    if (s.enabled && s.zenWatch) de.setAttribute("data-ylg-zen-watch", "true");
+    if (effectiveEnabled && s.zenWatch) de.setAttribute("data-ylg-zen-watch", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-zen-watch");
-    if (s.enabled && s.cardHalo && s.hoverEffects && s.motion) de.setAttribute("data-ylg-card-halo", "true");
+    if (effectiveEnabled && s.cardHalo && s.hoverEffects && s.motion) de.setAttribute("data-ylg-card-halo", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-card-halo");
-    if (s.enabled && s.floatingPlayerFrame) de.setAttribute("data-ylg-player-frame", "true");
+    if (effectiveEnabled && s.floatingPlayerFrame) de.setAttribute("data-ylg-player-frame", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-player-frame");
 
     setProp("--ylg-blur", px(s.blur));

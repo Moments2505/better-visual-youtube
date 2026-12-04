@@ -31,6 +31,8 @@
   var playerTargets = [];
   var reconcileTimer = null;
   var applyTimer = null;
+  var musicTransitionTimer = null;
+  var lastMusicOpen = null;
   var wrapped = { push: false, replace: false };
 
   function gen() { return generation; }
@@ -81,6 +83,30 @@
       if (document.fullscreenElement) de.setAttribute("data-ylg-fullscreen", "1");
       else if (de.removeAttribute) de.removeAttribute("data-ylg-fullscreen");
     } catch (eFs) {}
+  }
+  function syncMusicPlayerState(fromMutation) {
+    if (!isYouTubeMusic()) return;
+    try {
+      var de = document.documentElement;
+      if (!de || !de.setAttribute) return;
+      var open = !!(document.querySelector && document.querySelector(
+        'ytmusic-app-layout[player-page-open], ytmusic-player-page[open], ytmusic-player[player-ui-state="PLAYER_PAGE_OPEN"]'
+      ));
+      if (open) de.setAttribute("data-ylg-music-open", "1");
+      else if (de.removeAttribute) de.removeAttribute("data-ylg-music-open");
+      if (fromMutation && lastMusicOpen !== null && open !== lastMusicOpen) {
+        de.setAttribute("data-ylg-player-transition", "1");
+        if (musicTransitionTimer !== null) clearTimeout(musicTransitionTimer);
+        var g = generation;
+        musicTransitionTimer = setTimeout(function () {
+          musicTransitionTimer = null;
+          if (g === generation && de && de.removeAttribute) {
+            de.removeAttribute("data-ylg-player-transition");
+          }
+        }, 420);
+      }
+      lastMusicOpen = open;
+    } catch (eMusicState) {}
   }
   function onFullscreenChange() {
     syncFullscreenAttr();
@@ -290,7 +316,10 @@
       try {
         var observerGeneration = generation;
         playerObserver = new MutationObserver(function () {
-          if (started && generation === observerGeneration) scheduleApply(0, "player-state");
+          if (started && generation === observerGeneration) {
+            syncMusicPlayerState(true);
+            scheduleApply(0, "player-state");
+          }
         });
       } catch (e) { playerTargets = []; return; }
     }
@@ -319,6 +348,7 @@
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("popstate", onNavigateFinish);
     syncFullscreenAttr();
+    syncMusicPlayerState(false);
     wrapHistory();
     startObserver();
     bindPlayerObserver();
@@ -328,9 +358,13 @@
   function teardown() {
     generation++;
     started = false;
+    lastMusicOpen = null;
+    if (musicTransitionTimer !== null) { clearTimeout(musicTransitionTimer); musicTransitionTimer = null; }
     try {
       if (document.documentElement && document.documentElement.removeAttribute) {
         document.documentElement.removeAttribute("data-ylg-fullscreen");
+        document.documentElement.removeAttribute("data-ylg-music-open");
+        document.documentElement.removeAttribute("data-ylg-player-transition");
       }
     } catch (eFsClean) {}
     document.removeEventListener("yt-navigate-start", onNavigateStart, true);

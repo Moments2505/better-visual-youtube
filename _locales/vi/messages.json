@@ -14,6 +14,12 @@
   "enableExtension": {
     "message": "Bật tiện ích"
   },
+  "youtubeMusicEnable": {
+    "message": "YouTube Music"
+  },
+  "youtubeMusicEnableAria": {
+    "message": "Bật trên YouTube Music"
+  },
   "styleProfilesHeading": {
     "message": "Cấu hình nhanh"
   },

@@ -64,6 +64,7 @@
   "respectReducedMotion": false,
   "theme": "dark",
   "tint": "auto",
+  "youtubeMusicEnabled": true,
   "zenWatch": true,
   "schemaVersion": 9
 }

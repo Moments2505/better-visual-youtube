@@ -495,6 +495,10 @@ test("ambient-controller runs YTM Song crossfade, Video GPU canvas + Single Fram
   assert.equal(A.stats().music.view, "player");
   assert.equal(A.stats().music.source, "video");
   assert.equal(host.getAttribute("data-source"), "video");
+  // Exact 1:1 Desktop YouTube Player brightness / contrast / opacity parity
+  assert.equal(host.style.getPropertyValue("--ylg-ma-brightness"), "1.4", "brightness maps 1:1 with YouTube Player");
+  assert.equal(host.style.getPropertyValue("--ylg-ma-contrast"), "1", "contrast maps 1:1 with YouTube Player");
+  assert.equal(host.style.getPropertyValue("--ylg-ma-opacity"), "1", "player opacity maps 1:1 with intensity=1");
   assert.ok(drawCount >= 2, "Video mode draws tiny + upscaled canvas");
   assert.equal(fedColors.length, 1, "Single Frame Bus pushes RGB to YLG_TINT");
   assert.deepEqual(fedColors[0], { r: 200, g: 110, b: 60 });
@@ -756,7 +760,7 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
   assert.match(
     css,
     /ytmusic-app-layout\[player-page-open\]\s+#browse-page\s*\{[^}]*visibility:\s*hidden\s*!important/,
-    "browse page hides behind Now Playing so Home content never bleeds through ambient glow"
+    "browse page hides behind Now Playing after slide transition settles so Home content never bleeds through"
   );
   assert.match(
     css,
@@ -773,9 +777,77 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
     /\[data-ylg-lowfx="true"\]\s+#ylg-music-ambient\s+\.ylg-ma-wave/,
     "LowFX disables extra wave & aurora layers cleanly"
   );
+  assert.match(
+    css,
+    /contrast\(var\(--ylg-ma-contrast[\s\S]*?brightness\(var\(--ylg-ma-brightness[\s\S]*?saturate\(var\(--ylg-ma-saturate/,
+    "YTM ambient uses exact Desktop YouTube Player contrast -> brightness -> saturate filter order"
+  );
+  assert.match(
+    css,
+    /#song-media-controls[\s\S]*?\.song-media-controls[\s\S]*?border-radius:\s*var\(--ylg-radius/,
+    "player controls overlay clips cleanly to rounded corners with zero dark corner triangles"
+  );
+  assert.match(
+    css,
+    /ytmusic-search-box\s*:is\(\.search-container,\s*#search-container/,
+    "outer ytmusic-search-box shell stays transparent so no dark rectangle peeks behind search pill"
+  );
+  assert.match(
+    css,
+    /@keyframes\s+ylg-ytm-menu-enter/,
+    "ColorOS spring entrance animation present for YTM menus/popovers"
+  );
+  assert.match(
+    css,
+    /\[data-ylg-player-transition="1"\][\s\S]*?backdrop-filter:\s*none\s*!important/,
+    "heavy backdrop blur pauses during 420ms miniplayer <-> full player transition for stutter-free animation"
+  );
+  assert.match(
+    css,
+    /\[data-ylg-cinema-idle="true"\][\s\S]*?tp-yt-app-drawer#guide[\s\S]*?ytmusic-player-bar/,
+    "Immersive Cinema auto-dims left sidebar, nav bar, side panel, and bottom player bar"
+  );
+  assert.match(
+    css,
+    /\[data-ylg-motion="on"\]\[data-ylg-hover="on"\]\s+ytmusic-two-row-item-renderer:is\(:hover,\s*:focus-within\)/,
+    "YTM cards lift smoothly on hover and respect motion/hover toggles"
+  );
   assert.match(css, /prefers-reduced-motion:\s*reduce/, "reduced-motion media query present");
   assert.match(css, /prefers-reduced-transparency:\s*reduce/, "reduced-transparency media query present");
   assert.match(css, /forced-colors:\s*active/, "forced-colors media query present");
+});
+
+test("youtubeMusicEnabled toggle sits at top of popup and gates music.youtube.com independently of www.youtube.com", () => {
+  const html = read("src/popup/popup.html");
+  const idxMaster = html.indexOf('id="ylg-enabled"');
+  const idxYtm = html.indexOf('id="ylg-youtube-music"');
+  const idxProfiles = html.indexOf('id="ylg-style-profiles"');
+  const idxBody = html.indexOf('id="ylg-body"');
+  assert.ok(idxMaster > 0 && idxYtm > idxMaster && idxYtm < idxProfiles && idxYtm < idxBody,
+    "YouTube Music switch must sit right at the top of popup options (below master, above Style Profiles & body)");
+
+  const ctx = makeEventTarget({ console, location: { hostname: "music.youtube.com", pathname: "/" } });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.runInNewContext(read("src/shared/settings.js"), ctx, { filename: "src/shared/settings.js" });
+  const S = ctx.YLG_SETTINGS;
+  assert.equal(S.DEFAULT_SETTINGS.youtubeMusicEnabled, true);
+  assert.equal(S.normalizeSettings({ youtubeMusicEnabled: false }).youtubeMusicEnabled, false);
+
+  const ytmDom = buildYtmDom();
+  S.applySettingsToDocument(ytmDom.doc, { enabled: true, youtubeMusicEnabled: false, ambientLight: { enabled: true } });
+  assert.equal(ytmDom.html.getAttribute("data-ylg-site"), "music");
+  assert.equal(ytmDom.html.getAttribute("data-ylg-enabled"), "false", "youtubeMusicEnabled=false disables YTM");
+  assert.equal(ytmDom.html.getAttribute("data-ylg-ambient"), "off", "youtubeMusicEnabled=false turns off YTM ambient");
+
+  // Desktop www.youtube.com stays enabled when youtubeMusicEnabled is false
+  ctx.location.hostname = "www.youtube.com";
+  const ytHtml = makeEl("html");
+  const ytDoc = { documentElement: ytHtml, querySelector: () => null, querySelectorAll: () => [] };
+  S.applySettingsToDocument(ytDoc, { enabled: true, youtubeMusicEnabled: false, ambientLight: { enabled: true } });
+  assert.equal(ytHtml.getAttribute("data-ylg-site"), "youtube");
+  assert.equal(ytHtml.getAttribute("data-ylg-enabled"), "true", "www.youtube.com remains enabled");
+  assert.equal(ytHtml.getAttribute("data-ylg-ambient"), "on", "www.youtube.com ambient remains on");
 });
 
 (async () => {

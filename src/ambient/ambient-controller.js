@@ -1114,7 +1114,7 @@
   }
 
   function musicAmbientAllowed(st, mode) {
-    if (!st || st.enabled === false) return false;
+    if (!st || st.enabled === false || st.youtubeMusicEnabled === false) return false;
     var amb = st.ambientLight || {};
     if (amb.enabled === false) return false;
     if (st.respectReducedMotion !== false && motionQ && motionQ.matches) return false;
@@ -1276,15 +1276,17 @@
     var vibrance = envClamp(Number(amb.vibrance), 0, 2, 1.05);
     var spread = envClamp(Number(amb.spread), 0, 200, 162);
     var intensity = envClamp(Number(amb.intensity), 0, 1, 1);
-    var blurPx = Math.round(48 + (blur / 140) * 52);
-    var videoBlurPx = Math.round(32 + (blur / 140) * 34);
-    var brightOut = Math.round((0.46 + brightness * 0.27) * 1000) / 1000;
-    var satOut = Math.round(Math.max(0.4, saturation * (0.72 + vibrance * 0.28) * 1.48) * 1000) / 1000;
-    var conOut = Math.round((0.94 + contrast * 0.12) * 1000) / 1000;
-    var scaleOut = Math.round((1.14 + (spread / 200) * 0.28) * 1000) / 1000;
+    // Exact 1:1 color & brightness parity with Desktop YouTube Player
+    // (vendor/ambient/content-main.js applies contrast -> brightness -> saturate verbatim).
+    var blurPx = Math.round(blur * 1.15);
+    var videoBlurPx = Math.round(blur * 0.85);
+    var brightOut = Math.round(brightness * 1000) / 1000;
+    var satOut = Math.round(envClamp(saturation * (1 + (vibrance - 1) * 0.45), 0, 2.4, 1.1) * 1000) / 1000;
+    var conOut = Math.round(contrast * 1000) / 1000;
+    var scaleOut = Math.round((1.10 + (spread / 200) * 0.34) * 1000) / 1000;
     var opacityOut = view === "player"
-      ? envClamp((0.72 + (brightness - 1) * 0.14) * (0.45 + intensity * 0.55), 0.34, 0.90, 0.80)
-      : envClamp((0.26 + (brightness - 1) * 0.08) * (0.45 + intensity * 0.55), 0.12, 0.40, 0.28);
+      ? envClamp(intensity, 0, 1, 1)
+      : envClamp(intensity * 0.42, 0, 0.55, 0.42);
     ma.host.style.setProperty("--ylg-ma-blur", blurPx + "px");
     ma.host.style.setProperty("--ylg-ma-video-blur", videoBlurPx + "px");
     ma.host.style.setProperty("--ylg-ma-brightness", String(brightOut));
@@ -1434,18 +1436,18 @@
       var w1Y = (MA_H - w1H) / 2 + wy1;
       ma.ctx.globalCompositeOperation = "source-over";
       ma.ctx.clearRect(0, 0, MA_W, MA_H);
-      // Layer 1A: Hue-pure atmospheric room wash (excludes dark bottom visualizer strip)
-      ma.ctx.globalAlpha = 0.68;
+      // Layer 1A: Full-luminance hue-pure wash (alpha=1.0 preserves exact YouTube Player brightness)
+      ma.ctx.globalAlpha = 1;
       ma.ctx.drawImage(ma.tiny, 0, 0, MA_TINY_W, activeH, w1X, w1Y, w1W, w1H);
-      // Layer 1B: Counter-phase same-side chromatic swells (left & right roll in opposite
-      // vertical/diagonal waves while preserving pure side hues — zero muddy cancellation!)
+      // Layer 1B: Counter-phase same-side chromatic swells using normal alpha cross-blend
+      // (keeps total luminance strictly normalized to 1.0x without screen over-brightening)
       var halfSrcW = Math.max(4, Math.round(MA_TINY_W * 0.58));
       var rightSrcX = Math.max(0, MA_TINY_W - halfSrcW);
       var waveDy = Math.sin(t * 0.96) * 18;
       var waveDx = Math.cos(t * 0.70) * 14;
-      var swellH = MA_H * (1.06 + Math.sin(t * 0.82) * 0.14);
-      ma.ctx.globalCompositeOperation = "screen";
-      ma.ctx.globalAlpha = 0.36;
+      var swellH = MA_H * (1.08 + Math.sin(t * 0.82) * 0.14);
+      ma.ctx.globalCompositeOperation = "source-over";
+      ma.ctx.globalAlpha = 0.44;
       ma.ctx.drawImage(
         ma.tiny, 0, 0, halfSrcW, activeH,
         -16 + waveDx, (MA_H - swellH) / 2 + waveDy, MA_W * 0.72, swellH
