@@ -494,7 +494,18 @@
     applyTintChannels(de, "media", chromeState.accent);
   }
 
-  var WATCH_RIM_SELECTOR = "ytd-watch-flexy ytd-watch-metadata, ytd-watch-flexy #secondary, ytd-watch-flexy ytd-playlist-panel-renderer, ytd-watch-flexy ytd-comments, ytd-watch-flexy ytd-engagement-panel-section-list-renderer, ytd-watch-flexy ytd-live-chat-frame, ytd-miniplayer";
+  var WATCH_RIM_SELECTOR = "ytd-watch-flexy ytd-watch-metadata, ytd-watch-flexy #secondary, ytd-watch-flexy ytd-playlist-panel-renderer, ytd-watch-flexy ytd-comments, ytd-watch-flexy ytd-engagement-panel-section-list-renderer, ytd-watch-flexy ytd-live-chat-frame, ytd-miniplayer, ytmusic-player-bar, ytmusic-player-page #side-panel, ytmusic-nav-bar, ytmusic-guide-renderer";
+
+  function isYouTubeMusicDocument(doc) {
+    try {
+      var loc = (doc && doc.defaultView && doc.defaultView.location) || root.location;
+      if (loc && loc.hostname === "music.youtube.com") return true;
+      var de = doc && doc.documentElement;
+      if (de && de.getAttribute && de.getAttribute("data-ylg-site") === "music") return true;
+      if (doc && typeof doc.querySelector === "function" && doc.querySelector("ytmusic-app")) return true;
+    } catch (e) {}
+    return false;
+  }
 
   function applyAmbientRim(doc, syncEnabled) {
     var de = doc && doc.documentElement;
@@ -554,11 +565,12 @@
   }
 
   /** Resolve Auto against YouTube Appearance, not the operating system.
-   * YouTube represents light mode by the absence of html[dark]. */
+   * YouTube represents light mode by the absence of html[dark]; YouTube Music
+   * is dark-native even when html[dark] is omitted. */
   function applyThemeToDocument(doc, preference) {
     var de = doc.documentElement;
     var theme = preference === "dark" || preference === "light" ? preference
-      : (de.hasAttribute && de.hasAttribute("dark") ? "dark" : "light");
+      : ((de.hasAttribute && de.hasAttribute("dark")) || isYouTubeMusicDocument(doc) ? "dark" : "light");
     de.setAttribute("data-ylg-theme-preference", preference || "auto");
     de.setAttribute("data-ylg-theme", theme);
     syncChromeScrim(doc, theme);
@@ -570,6 +582,10 @@
     var de = doc.documentElement;
     var px = function (n) { return Math.round(n * 100) / 100 + "px"; };
     var setProp = function (k, v) { de.style.setProperty(k, v); };
+
+    if (de.setAttribute) {
+      de.setAttribute("data-ylg-site", isYouTubeMusicDocument(doc) ? "music" : "youtube");
+    }
 
     var opt = s.optics || {};
     var opticsOn = !!(s.enabled !== false && opt.enabled !== false);
@@ -1189,6 +1205,7 @@
     parseImportedSettingsPayload: parseImportedSettingsPayload,
     t: translateMessage,
     hydrateI18n: hydrateI18n,
+    isYouTubeMusicDocument: isYouTubeMusicDocument,
     applySettingsToDocument: applySettingsToDocument,
     setMediaTint: setMediaTint,
     setAmbientRim: setAmbientRim,

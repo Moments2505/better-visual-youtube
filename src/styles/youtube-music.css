@@ -1,0 +1,719 @@
+/* ============================================================================
+   Better Visual for YouTube — youtube-music.css
+   First-class Liquid Glass, Dynamic Ambient Light, Daylight Sky integration,
+   and ColorOS-smooth motion exclusively scoped to YouTube Music
+   (`html[data-ylg-enabled="true"][data-ylg-site="music"]`).
+
+   Guarantees:
+   - Zero impact on www.youtube.com (every rule gated on [data-ylg-site="music"]).
+   - Preserves fixed layout geometry of nav bar, guide drawer, player bar, and
+     expanded Now Playing player page (no slider/hitbox misalignment).
+   - Removing data-ylg-enabled="true" restores stock YouTube Music pixel-for-pixel.
+   - Respects Clear mode (data-ylg-fill="none"), LowFX, Pale/Light contrast,
+     Background suspension, reduced motion (+ system-motion="ignore"),
+     reduced transparency (+ transparency="glass"), and forced-colors.
+   ============================================================================ */
+
+/* --------------------------------------------------------------------------
+   1. ROOT STACKING & PAGE TRANSPARENCY
+   -------------------------------------------------------------------------- */
+/* Paint canvas #030303 on <html> (deepest layer) and keep <body> transparent so
+   z-index:-1 backdrops (#ylg-daylight-background & browse #ylg-music-ambient)
+   are never occluded by an opaque body fill. */
+html[data-ylg-enabled="true"][data-ylg-site="music"]:is([data-ylg-daylight], [data-ylg-music-ambient]) {
+  background-color: #030303 !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"]:is([data-ylg-daylight], [data-ylg-music-ambient]) body {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* YouTube Music is dark-native even without html[dark]; keep Daylight Sky in
+   rich dark-theme atmospheric tokens (and suppress the light-mode white rain veil)
+   whenever resolved theme is dark so white YTM typography stays razor-sharp. */
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-theme="dark"] #ylg-daylight-background:is([data-rain="true"], [data-live="true"][data-weather="rain"], [data-live="true"][data-weather="storm"])::after {
+  content: none !important;
+  background: transparent !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-theme="dark"] #ylg-daylight-background[data-scene="morning"] {
+  --ylg-sky-top: #233b54;
+  --ylg-sky-bottom: #5d4a34;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-theme="dark"] #ylg-daylight-background[data-scene="day"] {
+  --ylg-sky-top: #163954;
+  --ylg-sky-bottom: #274349;
+  --ylg-ray: #8ed5ed;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-theme="dark"] #ylg-daylight-background[data-scene="sunset"] {
+  --ylg-sky-top: #29233e;
+  --ylg-sky-bottom: #744337;
+  --ylg-sun: #ffd0a0;
+  --ylg-ray: #eab087;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-theme="dark"] #ylg-daylight-background[data-scene="night"] {
+  --ylg-sky-top: #03050a;
+  --ylg-sky-bottom: #080d18;
+  --ylg-ray: #1b2848;
+  --ylg-stars: #dce8ff;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-theme="dark"] #ylg-daylight-background[data-scene="aurora"] {
+  --ylg-sky-top: #04101d;
+  --ylg-sky-bottom: #0c2b3a;
+  --ylg-ray: #2dd4bf;
+  --ylg-stars: #e2fff8;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"]:is([data-ylg-daylight], [data-ylg-music-ambient]) ytmusic-app {
+  position: static;
+  z-index: auto;
+  isolation: isolate;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"]:is([data-ylg-daylight], [data-ylg-music-ambient]) :is(
+  ytmusic-app-layout,
+  #browse-page,
+  ytmusic-browse-response,
+  ytmusic-search-page,
+  ytmusic-section-list-renderer,
+  ytmusic-detail-header-renderer,
+  ytmusic-responsive-header-renderer,
+  ytmusic-immersive-header-renderer,
+  #background.ytmusic-browse-response
+) {
+  background-color: transparent !important;
+}
+
+/* Strip opaque black backdrop on expanded Now Playing page when Music Ambient runs */
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-music-ambient="player"] :is(
+  ytmusic-player-page,
+  ytmusic-player-page #main-panel,
+  ytmusic-player-page .content.ytmusic-player-page,
+  ytmusic-player-page #player-page-background
+) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Yield browse-mode Music Ambient cleanly whenever Daylight Sky owns the browse backdrop */
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-daylight] #ylg-music-ambient[data-view="browse"] {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. YOUTUBE MUSIC AMBIENT LIGHT LAYER (#ylg-music-ambient)
+   -------------------------------------------------------------------------- */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  isolation: isolate;
+  background: #030303;
+}
+
+/* Keep Music Ambient behind ytmusic-app while letting player-page reveal it cleanly */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-view="browse"] {
+  z-index: -1;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-view="player"] {
+  z-index: 0;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 86% 80% at 36% 46%,
+    rgba(3, 3, 3, 0.14) 0%,
+    rgba(3, 3, 3, 0.44) 68%,
+    rgba(3, 3, 3, 0.72) 100%
+  );
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-art {
+  position: absolute;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
+  z-index: 1;
+  transform: scale(var(--ylg-ma-scale, 1.32)) translateZ(0);
+  filter:
+    blur(var(--ylg-ma-blur, 52px))
+    saturate(var(--ylg-ma-saturate, 1.45))
+    brightness(var(--ylg-ma-brightness, 0.86))
+    contrast(var(--ylg-ma-contrast, 1.03));
+  transition: opacity 720ms var(--ylg-spring-smooth, cubic-bezier(0.22, 1, 0.36, 1));
+  pointer-events: none;
+  user-select: none;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-source="art"] .ylg-ma-art[data-active="1"] {
+  opacity: var(--ylg-ma-opacity, 0.72);
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-video {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  display: block;
+  z-index: 2;
+  opacity: 0;
+  transform: scale(var(--ylg-ma-scale, 1.24)) translateZ(0);
+  filter:
+    saturate(var(--ylg-ma-saturate, 1.4))
+    brightness(var(--ylg-ma-brightness, 0.88))
+    contrast(var(--ylg-ma-contrast, 1.03));
+  transition: opacity 420ms ease-out;
+  pointer-events: none;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient[data-source="video"] .ylg-ma-video {
+  opacity: var(--ylg-ma-opacity, 0.76);
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] #ylg-music-ambient .ylg-ma-art {
+  filter:
+    blur(32px)
+    saturate(var(--ylg-ma-saturate, 1.3))
+    brightness(var(--ylg-ma-brightness, 0.84));
+}
+
+html[data-ylg-enabled="false"] #ylg-music-ambient,
+html[data-ylg-ambient="off"] #ylg-music-ambient,
+html[data-ylg-bg-suspended="1"] #ylg-music-ambient {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. TOP NAVIGATION BAR (ytmusic-nav-bar & #nav-bar-background)
+   -------------------------------------------------------------------------- */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #nav-bar-background,
+html[data-ylg-enabled="true"][data-ylg-site="music"] #nav-bar-divider {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-nav-bar.ylg-glass,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-nav-bar {
+  position: fixed !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--ylg-chrome-scrim), var(--ylg-chrome-scrim)) !important;
+  -webkit-backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.35) brightness(0.98) !important;
+  backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.35) brightness(0.98) !important;
+  border-radius: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight, 0.6) * 0.52)),
+    inset 0 -1px 0 color-mix(in srgb, var(--ylg-rim-light) 70%, transparent),
+    0 2px 10px rgba(0, 0, 0, 0.24) !important;
+  transform: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-nav-bar.ylg-glass::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-nav-bar.ylg-glass::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Search Box inside nav bar */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box.ylg-glass,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box .search-box.ylg-glass {
+  border-radius: 20px !important;
+  background-color: var(--ylg-search-scrim) !important;
+  background-image: none !important;
+  border: 1px solid color-mix(in srgb, var(--ylg-rim-light) 90%, rgba(255, 255, 255, 0.14)) !important;
+  -webkit-backdrop-filter: blur(var(--ylg-blur-s, 6px)) saturate(1.25) !important;
+  backdrop-filter: blur(var(--ylg-blur-s, 6px)) saturate(1.25) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight, 0.6) * 0.45)),
+    0 2px 8px rgba(0, 0, 0, 0.18) !important;
+  transform: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box.ylg-glass::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box.ylg-glass::after,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box .search-box.ylg-glass::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box .search-box.ylg-glass::after {
+  content: none !important;
+  display: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box:is(:focus-within, [data-ylg-search-focus="1"]),
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box .search-box:is(:focus-within, [data-ylg-search-focus="1"]) {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ylg-accent, #f59e0b) 48%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight, 0.6) * 0.72)),
+    0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-box #suggestion-list,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-search-suggestions-section {
+  background-color: var(--ylg-chrome-scrim) !important;
+  border-radius: 0 0 var(--ylg-radius-s, 12px) var(--ylg-radius-s, 12px) !important;
+  -webkit-backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.35) !important;
+  backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.35) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. LEFT SIDEBAR (ytmusic-guide-renderer) & MINI GUIDE
+   -------------------------------------------------------------------------- */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #mini-guide-background {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  opacity: 0 !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] :is(
+  tp-yt-app-drawer#guide,
+  tp-yt-app-drawer#guide > #contentContainer,
+  #guide-wrapper
+) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-renderer.ylg-glass {
+  height: 100%;
+  box-sizing: border-box;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-mini-guide-renderer.ylg-glass {
+  position: fixed !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-renderer.ylg-glass,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-mini-guide-renderer.ylg-glass {
+  background-color: var(--ylg-chrome-scrim) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.3) !important;
+  backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.3) !important;
+  border-radius: 0 !important;
+  border-right: 0 !important;
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--ylg-rim-light) 75%, transparent) !important;
+  scrollbar-width: none;
+  transform: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-renderer.ylg-glass::-webkit-scrollbar,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-mini-guide-renderer.ylg-glass::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-renderer.ylg-glass::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-renderer.ylg-glass::after,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-mini-guide-renderer.ylg-glass::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-mini-guide-renderer.ylg-glass::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Active navigation pill with accent indicator */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-entry-renderer[active] tp-yt-paper-item,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-entry-renderer[aria-selected="true"] tp-yt-paper-item {
+  position: relative;
+  border-radius: var(--ylg-radius-s, 10px) !important;
+  background-color: color-mix(in srgb, rgb(var(--ylg-surface-tint-light)) 28%, rgba(255, 255, 255, 0.10)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight, 0.6) * 0.48)),
+    inset 0 0 0 1px color-mix(in srgb, var(--ylg-accent, #f59e0b) 34%, rgba(255, 255, 255, 0.14)) !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-entry-renderer[active] tp-yt-paper-item::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-entry-renderer[aria-selected="true"] tp-yt-paper-item::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 24%;
+  bottom: 24%;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--ylg-accent, #f59e0b);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ylg-accent, #f59e0b) 70%, transparent);
+  pointer-events: none;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-entry-renderer:not([active]) tp-yt-paper-item {
+  border-radius: var(--ylg-radius-s, 10px);
+  transition: background-color 140ms ease-out;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-guide-entry-renderer:not([active]) tp-yt-paper-item:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. BOTTOM PLAYER BAR (ytmusic-player-bar & #player-bar-background)
+   -------------------------------------------------------------------------- */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #player-bar-background {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-bar.ylg-glass,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-bar {
+  position: fixed !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ylg-chrome-scrim) 92%, rgba(255, 255, 255, 0.04)) 0%,
+    var(--ylg-chrome-scrim) 100%
+  ) !important;
+  -webkit-backdrop-filter: blur(var(--ylg-blur-l, 18px)) saturate(1.45) brightness(0.98) !important;
+  backdrop-filter: blur(var(--ylg-blur-l, 18px)) saturate(1.45) brightness(0.98) !important;
+  border-radius: 0 !important;
+  border-top: 0 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight, 0.6) * 0.56)),
+    0 -8px 28px rgba(0, 0, 0, 0.32) !important;
+  transform: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-ambient="on"][data-ylg-ambient-sync="1"]:not([data-ylg-fill="none"]) ytmusic-player-bar.ylg-glass {
+  box-shadow:
+    inset 0 1px 0 rgba(var(--ylg-ambient-rim, 255, 255, 255), 0.52),
+    inset 0 0 0 1px rgba(var(--ylg-ambient-rim, 255, 255, 255), 0.14),
+    0 -8px 28px rgba(0, 0, 0, 0.34) !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-bar.ylg-glass::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-bar.ylg-glass::after {
+  content: none !important;
+  display: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-bar img.image {
+  border-radius: min(var(--ylg-radius-s, 10px), 10px) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+}
+
+/* Tactile ColorOS spring feedback on transport buttons */
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-motion="on"] ytmusic-player-bar :is(
+  tp-yt-paper-icon-button,
+  yt-icon-button,
+  #play-pause-button
+) {
+  transition: transform var(--ylg-spring-snappy-dur, 330ms) var(--ylg-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-motion="on"] ytmusic-player-bar :is(
+  tp-yt-paper-icon-button,
+  yt-icon-button,
+  #play-pause-button
+):active {
+  transform: scale(0.94);
+  transition-duration: var(--ylg-spring-press-dur, 90ms);
+  transition-timing-function: var(--ylg-spring-press, cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* Release heavy backdrop during active progress/volume drag for 144 FPS scrubbing */
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-scrubbing="1"] ytmusic-player-bar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. NOW PLAYING PAGE (ytmusic-player-page, Artwork, Video & Side Panel)
+   -------------------------------------------------------------------------- */
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-player-frame="true"] ytmusic-player-page #song-image,
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-player-frame="true"] ytmusic-player:not([player-ui-state="FULLSCREEN"]) {
+  border-radius: var(--ylg-radius, 18px) !important;
+  overflow: hidden;
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.46),
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, calc(var(--ylg-highlight, 0.6) * 0.22));
+}
+
+/* Song / Video toggle pill */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-av-toggle .av-toggle.ytmusic-av-toggle {
+  background-color: var(--ylg-search-scrim) !important;
+  border-radius: 999px !important;
+  border: 1px solid color-mix(in srgb, var(--ylg-rim-light) 75%, rgba(255, 255, 255, 0.14)) !important;
+  -webkit-backdrop-filter: blur(var(--ylg-blur-s, 6px)) saturate(1.25) !important;
+  backdrop-filter: blur(var(--ylg-blur-s, 6px)) saturate(1.25) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Side Panel (Up Next / Lyrics / Related) — steady glass panel, zero scroll blur lag */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-page #side-panel.ylg-glass {
+  border-radius: var(--ylg-radius, 18px) !important;
+  padding: clamp(12px, var(--ylg-radius, 18px), 18px) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  contain: layout style;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-ambient="on"][data-ylg-ambient-sync="1"]:not([data-ylg-fill="none"]):not([data-ylg-opacity-solid="true"]) ytmusic-player-page #side-panel.ylg-glass[data-ylg-level="panel"] {
+  box-shadow:
+    0 1px 2px var(--ylg-shadow-contact),
+    0 12px 32px var(--ylg-shadow-ambient),
+    inset 0 1px 0 rgba(var(--ylg-ambient-rim, 255, 255, 255), 0.50),
+    inset 0 0 0 1px rgba(var(--ylg-ambient-rim, 255, 255, 255), 0.24) !important;
+}
+
+/* Queue track rows */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-queue-item {
+  border-radius: var(--ylg-radius-s, 10px) !important;
+  margin-block: 2px;
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+  transition: background-color 140ms ease-out;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-queue-item:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-queue-item[selected] {
+  background-color: color-mix(in srgb, var(--ylg-accent, #f59e0b) 16%, rgba(255, 255, 255, 0.08)) !important;
+  box-shadow:
+    inset 3px 0 0 var(--ylg-accent, #f59e0b),
+    inset 0 0 0 1px color-mix(in srgb, var(--ylg-accent, #f59e0b) 32%, rgba(255, 255, 255, 0.10)) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. BROWSE CHIPS, CARDS, TRACK LISTS & POPOVERS
+   -------------------------------------------------------------------------- */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-chip-cloud-chip-renderer.ylg-glass[data-ylg-level="chip"] {
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  background-image: none !important;
+  border-radius: 10px !important;
+  border: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, calc(var(--ylg-highlight, 0.6) * 0.26)) !important;
+  -webkit-backdrop-filter: blur(min(var(--ylg-blur-s, 0px), 4px)) saturate(1.15) !important;
+  backdrop-filter: blur(min(var(--ylg-blur-s, 0px), 4px)) saturate(1.15) !important;
+  transform: none !important;
+  transition: background-color 120ms ease-out;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-chip-cloud-chip-renderer.ylg-glass[data-ylg-level="chip"]::before,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-chip-cloud-chip-renderer.ylg-glass[data-ylg-level="chip"]::after {
+  content: none !important;
+  display: none !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-chip-cloud-chip-renderer.ylg-glass[data-ylg-level="chip"]:hover {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-chip-cloud-chip-renderer.ylg-glass[data-ylg-level="chip"][is-selected] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  color: #0f172a !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-chip-cloud-chip-renderer.ylg-glass[data-ylg-level="chip"] a.ytmusic-chip-cloud-chip-renderer {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+/* Album / Playlist / Song cards */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-two-row-item-renderer.ylg-card .image-wrapper,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-two-row-item-renderer.ylg-card ytmusic-thumbnail-renderer {
+  border-radius: var(--ylg-radius-s, 10px) !important;
+  overflow: hidden;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-card-halo="true"]:not([data-ylg-lowfx="true"]) [data-ylg-halo-host="1"] ytmusic-thumbnail-renderer {
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+/* Track list rows on Album / Playlist / Search pages */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-responsive-list-item-renderer {
+  border-radius: var(--ylg-radius-s, 10px);
+  transition: background-color 140ms ease-out;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-responsive-list-item-renderer:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Popovers, context menus, dialogs & toasts */
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-popup-container tp-yt-iron-dropdown.ylg-glass {
+  position: fixed !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-popup-container tp-yt-iron-dropdown.ylg-glass,
+html[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-menu-popup-renderer,
+html[data-ylg-enabled="true"][data-ylg-site="music"] tp-yt-paper-dialog {
+  border-radius: var(--ylg-radius-s, 12px) !important;
+  background-color: var(--ylg-chrome-scrim) !important;
+  -webkit-backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.4) !important;
+  backdrop-filter: blur(var(--ylg-blur, 12px)) saturate(1.4) !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"] tp-yt-paper-toast.ylg-glass {
+  position: fixed !important;
+  border-radius: 999px !important;
+  margin-bottom: 84px;
+}
+
+/* Keep Quick-Hotkey HUD toast cleanly above the 72px fixed bottom player bar */
+html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-hud-toast {
+  bottom: 92px;
+}
+
+/* --------------------------------------------------------------------------
+   8. IMMERSIVE CINEMA ON YOUTUBE MUSIC PLAYER PAGE
+   -------------------------------------------------------------------------- */
+@layer ylg-states {
+  html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-cinema-armed="true"]:not([data-ylg-motion="off"]) ytmusic-app-layout[player-page-open] :is(ytmusic-nav-bar, ytmusic-player-page #side-panel) {
+    transition: opacity 220ms var(--ylg-ease-glass, cubic-bezier(0.32, 0.72, 0, 1)) !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-cinema-idle="true"] ytmusic-app-layout[player-page-open] :is(ytmusic-nav-bar, ytmusic-player-page #side-panel) {
+    opacity: 0.22 !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-cinema-idle="true"] ytmusic-app-layout[player-page-open] :is(ytmusic-nav-bar, ytmusic-player-page #side-panel):is(:hover, :focus-within) {
+    opacity: 1 !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. CLEAR MODE (0% OPACITY), LIGHT/PALE CONTRAST, LOW-FX & ACCESSIBILITY
+   -------------------------------------------------------------------------- */
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-fill="none"] :is(
+  ytmusic-nav-bar.ylg-glass,
+  ytmusic-search-box.ylg-glass,
+  ytmusic-search-box .search-box.ylg-glass,
+  ytmusic-guide-renderer.ylg-glass,
+  ytmusic-mini-guide-renderer.ylg-glass,
+  ytmusic-player-bar.ylg-glass
+) {
+  background-color: transparent !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-lowfx="true"] :is(
+  ytmusic-nav-bar.ylg-glass,
+  ytmusic-search-box.ylg-glass,
+  ytmusic-search-box .search-box.ylg-glass,
+  ytmusic-guide-renderer.ylg-glass,
+  ytmusic-mini-guide-renderer.ylg-glass,
+  ytmusic-player-bar.ylg-glass,
+  ytmusic-chip-cloud-chip-renderer.ylg-glass,
+  ytmusic-popup-container tp-yt-iron-dropdown.ylg-glass,
+  ytmusic-menu-popup-renderer,
+  tp-yt-paper-dialog,
+  ytmusic-av-toggle .av-toggle.ytmusic-av-toggle
+) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Preserve legible dark ink on YouTube Music whenever Pale/Solid Light glass is selected */
+@media (forced-colors: none) {
+  html[data-ylg-enabled="true"][data-ylg-site="music"]:is([data-ylg-opacity-pale="true"], [data-ylg-theme="light"][data-ylg-opacity-solid="true"]) :is(
+    ytmusic-nav-bar.ylg-glass,
+    ytmusic-guide-renderer.ylg-glass,
+    ytmusic-mini-guide-renderer.ylg-glass,
+    ytmusic-player-bar.ylg-glass,
+    ytmusic-player-page #side-panel.ylg-glass,
+    ytmusic-search-box.ylg-glass
+  ) {
+    --ytmusic-color-white1: #111827;
+    --ytmusic-color-white1-alpha70: #374151;
+    --ytmusic-color-white1-alpha50: #4b5563;
+    --yt-spec-text-primary: #111827;
+    --yt-spec-text-secondary: #4b5563;
+    color: #111827 !important;
+  }
+  html[data-ylg-enabled="true"][data-ylg-site="music"]:is([data-ylg-opacity-pale="true"], [data-ylg-theme="light"][data-ylg-opacity-solid="true"]) :is(
+    ytmusic-nav-bar.ylg-glass,
+    ytmusic-guide-renderer.ylg-glass,
+    ytmusic-mini-guide-renderer.ylg-glass,
+    ytmusic-player-bar.ylg-glass,
+    ytmusic-player-page #side-panel.ylg-glass
+  ) :where(.title, .byline, .subtitle, .time-info, yt-formatted-string, yt-icon, input) {
+    color: #111827 !important;
+    fill: currentColor !important;
+  }
+}
+
+@layer ylg-a11y {
+  @media (prefers-reduced-motion: reduce) {
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-art,
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient .ylg-ma-video,
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-player-bar :is(tp-yt-paper-icon-button, yt-icon-button, #play-pause-button),
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] ytmusic-app-layout[player-page-open] :is(ytmusic-nav-bar, ytmusic-player-page #side-panel) {
+      transition: none !important;
+      animation: none !important;
+    }
+    html:not([data-ylg-system-motion="ignore"])[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient {
+      display: none !important;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) and (forced-colors: none) {
+    html[data-ylg-enabled="true"][data-ylg-site="music"]:not([data-ylg-transparency="glass"]) :is(
+      ytmusic-nav-bar.ylg-glass,
+      ytmusic-search-box.ylg-glass,
+      ytmusic-guide-renderer.ylg-glass,
+      ytmusic-mini-guide-renderer.ylg-glass,
+      ytmusic-player-bar.ylg-glass,
+      ytmusic-player-page #side-panel.ylg-glass,
+      ytmusic-popup-container tp-yt-iron-dropdown.ylg-glass,
+      ytmusic-menu-popup-renderer,
+      tp-yt-paper-dialog
+    ) {
+      background: Canvas !important;
+      background-image: none !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+  }
+
+  @media (forced-colors: active) {
+    html[data-ylg-enabled="true"][data-ylg-site="music"] #ylg-music-ambient {
+      display: none !important;
+    }
+    html[data-ylg-enabled="true"][data-ylg-site="music"] :is(
+      ytmusic-nav-bar.ylg-glass,
+      ytmusic-guide-renderer.ylg-glass,
+      ytmusic-mini-guide-renderer.ylg-glass,
+      ytmusic-player-bar.ylg-glass,
+      ytmusic-player-page #side-panel.ylg-glass,
+      ytmusic-popup-container tp-yt-iron-dropdown.ylg-glass
+    ) {
+      background: Canvas !important;
+      background-image: none !important;
+      color: CanvasText !important;
+      border: 1px solid ButtonBorder !important;
+      box-shadow: none !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html[data-ylg-enabled="true"][data-ylg-site="music"][data-ylg-cinema-idle="true"] ytmusic-app-layout[player-page-open] :is(ytmusic-nav-bar, ytmusic-player-page #side-panel) {
+      opacity: 1 !important;
+    }
+  }
+}

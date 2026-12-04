@@ -188,7 +188,41 @@
     }
     return false;
   }
+  function isYouTubeMusic() {
+    try {
+      if (typeof location !== "undefined" && location && location.hostname === "music.youtube.com") return true;
+      var de = document.documentElement;
+      if (de && de.getAttribute && de.getAttribute("data-ylg-site") === "music") return true;
+      return !!(document.querySelector && document.querySelector("ytmusic-app"));
+    } catch (e) { return false; }
+  }
+  function getMusicPlayer() {
+    var registry = selectors();
+    var layout = null, playerEl = null, pageEl = null, barEl = null;
+    try {
+      layout = document.querySelector("ytmusic-app-layout");
+      playerEl = document.querySelector("ytmusic-player");
+      pageEl = document.querySelector("ytmusic-player-page");
+      barEl = document.querySelector("ytmusic-player-bar");
+    } catch (e) {}
+    var uiState = (playerEl && playerEl.getAttribute && playerEl.getAttribute("player-ui-state")) || "";
+    var fullscreen = document.fullscreenElement || uiState === "FULLSCREEN" ||
+      !!(layout && layout.hasAttribute && layout.hasAttribute("player-fullscreened")) ||
+      !!(pageEl && pageEl.hasAttribute && pageEl.hasAttribute("player-fullscreened"));
+    var pageOpen = uiState === "PLAYER_PAGE_OPEN" ||
+      !!(layout && layout.hasAttribute && layout.hasAttribute("player-page-open")) ||
+      !!(pageEl && pageEl.hasAttribute && pageEl.hasAttribute("open")) ||
+      (typeof location !== "undefined" && location && String(location.pathname || "").indexOf("/watch") === 0);
+    var container = (playerEl && playerEl.querySelector && playerEl.querySelector("#movie_player, .html5-video-player")) ||
+      playerEl || pageEl || barEl || null;
+    var video = (registry && container ? registry.query("playerVideo", container) : null) ||
+      (document.querySelector && (document.querySelector("ytmusic-player video.html5-main-video") ||
+        document.querySelector("#movie_player video") || document.querySelector("video"))) || null;
+    var mode = fullscreen ? "fullscreen" : (pageOpen ? "music-player" : (barEl || playerEl ? "music-bar" : null));
+    return { video: video, container: container, mode: mode };
+  }
   function getPlayer() {
+    if (isYouTubeMusic()) return getMusicPlayer();
     var registry = selectors();
     var players = all("player"), watches = all("watchPage"), minis = all("miniplayer");
     var container = null, flexy = null, mini = false, mode = null;
@@ -239,6 +273,14 @@
   // Existing SPA/child-list signals refresh this small target set after replacement.
   function bindPlayerObserver() {
     var targets = all("player").concat(all("watchPage"), all("miniplayer"));
+    if (isYouTubeMusic()) {
+      try {
+        var extra = document.querySelectorAll("ytmusic-app-layout, ytmusic-player, ytmusic-player-page");
+        for (var k = 0; k < extra.length; k++) {
+          if (targets.indexOf(extra[k]) === -1) targets.push(extra[k]);
+        }
+      } catch (eMusic) {}
+    }
     if (targets.length === playerTargets.length && targets.every(function (el, i) {
       return el === playerTargets[i];
     })) return;
@@ -254,7 +296,11 @@
     }
     var watches = all("watchPage"), minis = all("miniplayer");
     targets.forEach(function (el) {
-      var attrs = watches.indexOf(el) !== -1 ? ["theater", "miniplayer", "hidden", "aria-hidden"] :
+      var tag = String(el.tagName || "").toUpperCase();
+      var attrs = tag === "YTMUSIC-APP-LAYOUT" ? ["player-page-open", "player-fullscreened", "player-ui-state", "is-bauhaus-sidenav-enabled"] :
+        tag === "YTMUSIC-PLAYER" ? ["player-ui-state", "class", "hidden", "aria-hidden"] :
+        tag === "YTMUSIC-PLAYER-PAGE" ? ["video-mode", "player-fullscreened", "open", "is-mweb-modernization-enabled"] :
+        watches.indexOf(el) !== -1 ? ["theater", "miniplayer", "hidden", "aria-hidden"] :
         minis.indexOf(el) !== -1 ? ["class", "active", "hidden", "aria-hidden", "style"] :
         ["class", "hidden", "aria-hidden"];
       playerObserver.observe(el, { attributes: true, attributeFilter: attrs });

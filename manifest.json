@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Better Visual for YouTube",
   "short_name": "Better Visual",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "default_locale": "en",
-  "description": "Give YouTube a new look with Liquid Glass, Ambient Light and customizable animations.",
+  "description": "Give YouTube & YouTube Music a Liquid Glass look with Ambient Light, Sky themes, and smooth animations.",
   "minimum_chrome_version": "121",
   "background": {
     "service_worker": "src/background/service-worker.js"
@@ -19,12 +19,14 @@
     "storage"
   ],
   "host_permissions": [
-    "https://www.youtube.com/*"
+    "https://www.youtube.com/*",
+    "https://music.youtube.com/*"
   ],
   "content_scripts": [
     {
       "matches": [
-        "https://www.youtube.com/*"
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*"
       ],
       "exclude_matches": [
         "https://www.youtube.com/live_chat*",
@@ -83,7 +85,8 @@
         "src/styles/daylight-integration.css",
         "src/styles/light-ambient.css",
         "src/styles/opacity-ceiling.css",
-        "src/styles/experience-features.css"
+        "src/styles/experience-features.css",
+        "src/styles/youtube-music.css"
       ],
       "run_at": "document_start",
       "all_frames": false

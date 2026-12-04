@@ -1065,6 +1065,368 @@
     };
   }
 
+  /* ==========================================================================
+     YOUTUBE MUSIC AMBIENT LIGHT ENGINE (Dual Album-Art Crossfade + Video GPU)
+     - Song mode: 2-slot GPU-composited blurred artwork crossfade (0% CPU loop,
+       zero CORS taint failures).
+     - Video mode: GPU bilinear-upscaled canvas (96x54 via 16x16) honoring
+       fpsLimit (1-60 FPS) and feeding Single Frame Bus (YLG_TINT) with zero
+       duplicate video reads. Automatically falls back to artwork on DRM/CORS.
+     ========================================================================== */
+  var MA_W = 96, MA_H = 54, MA_TINY_W = 16, MA_TINY_H = 16;
+  var ma = {
+    active: false,
+    host: null,
+    artImgs: [null, null],
+    activeSlot: 0,
+    artSrc: "",
+    canvas: null,
+    ctx: null,
+    tiny: null,
+    tinyCtx: null,
+    video: null,
+    rvfcId: null,
+    pollTimer: null,
+    lastDraw: 0,
+    lastTintPush: 0,
+    source: "art",
+    view: "browse",
+    videoBlockedSrc: ""
+  };
+
+  function isMusicSite() {
+    try {
+      if (root.YLG_SETTINGS && typeof root.YLG_SETTINGS.isYouTubeMusicDocument === "function") {
+        return root.YLG_SETTINGS.isYouTubeMusicDocument(document);
+      }
+      if (typeof location !== "undefined" && location && location.hostname === "music.youtube.com") return true;
+      var de = document.documentElement;
+      if (de && de.getAttribute && de.getAttribute("data-ylg-site") === "music") return true;
+      return !!(document.querySelector && document.querySelector("ytmusic-app"));
+    } catch (e) { return false; }
+  }
+
+  function musicAmbientAllowed(st, mode) {
+    if (!st || st.enabled === false) return false;
+    var amb = st.ambientLight || {};
+    if (amb.enabled === false) return false;
+    if (st.respectReducedMotion !== false && motionQ && motionQ.matches) return false;
+    if (colorsQ && colorsQ.matches) return false;
+    var modes = amb.modes || {};
+    if (mode === "fullscreen") return modes.fullscreen === true;
+    return !(modes.normal === false && modes.theater === false);
+  }
+
+  function validArtworkSrc(src) {
+    if (typeof src !== "string") return "";
+    var trimmed = src.trim();
+    if (!trimmed || trimmed === "about:blank" || trimmed.indexOf("data:image/gif") === 0) return "";
+    return trimmed;
+  }
+
+  function findMusicArtworkSrc() {
+    var selectors = [
+      "ytmusic-player #song-image img#img",
+      "ytmusic-player #song-image img",
+      "ytmusic-player-bar img.image",
+      "ytmusic-player-bar .middle-controls img"
+    ];
+    for (var i = 0; i < selectors.length; i++) {
+      var img = null;
+      try { img = document.querySelector(selectors[i]); } catch (e) { img = null; }
+      if (!img) continue;
+      var src = validArtworkSrc(img.currentSrc || (img.getAttribute && img.getAttribute("src")) || img.src || "");
+      if (src) return src;
+    }
+    try {
+      var ms = root.navigator && root.navigator.mediaSession;
+      var list = ms && ms.metadata && ms.metadata.artwork;
+      if (Array.isArray(list) && list.length) {
+        var best = "";
+        var bestScore = -1;
+        for (var j = 0; j < list.length; j++) {
+          var item = list[j];
+          var candidate = validArtworkSrc(item && item.src);
+          if (!candidate) continue;
+          var sizeStr = String((item && item.sizes) || "");
+          var score = parseInt(sizeStr.split("x")[0], 10) || j;
+          if (score >= bestScore) { bestScore = score; best = candidate; }
+        }
+        if (best) return best;
+      }
+    } catch (eMs) {}
+    return "";
+  }
+
+  function isMusicVideoMode(p) {
+    if (!p || !p.video) return false;
+    if (p.mode !== "music-player" && p.mode !== "fullscreen") return false;
+    var v = p.video;
+    if (v.ended || v.paused || (typeof v.readyState === "number" && v.readyState < 2)) return false;
+    var vSrc = v.currentSrc || v.src || "";
+    if (vSrc && ma.videoBlockedSrc === vSrc) return false;
+    var hasVideoModeAttr = false;
+    try {
+      var page = document.querySelector("ytmusic-player-page");
+      hasVideoModeAttr = !!(page && page.hasAttribute && page.hasAttribute("video-mode"));
+    } catch (e) {}
+    var vw = Number(v.videoWidth) || 0;
+    var vh = Number(v.videoHeight) || 0;
+    if (vw >= 64 && vh >= 64) {
+      if (hasVideoModeAttr) return true;
+      var r = envRect(v);
+      if (r && r.width >= 100 && r.height >= 60) return true;
+    }
+    return false;
+  }
+
+  function ensureMusicHost() {
+    if (!ma.host) {
+      var existing = document.getElementById && document.getElementById("ylg-music-ambient");
+      if (existing && existing.parentNode) {
+        try { existing.parentNode.removeChild(existing); } catch (e0) {}
+      }
+      var host = document.createElement("div");
+      host.id = "ylg-music-ambient";
+      if (host.setAttribute) {
+        host.setAttribute("aria-hidden", "true");
+        host.setAttribute("role", "presentation");
+        host.setAttribute("data-source", "art");
+        host.setAttribute("data-view", "browse");
+      }
+      for (var slot = 0; slot < 2; slot++) {
+        var img = document.createElement("img");
+        img.className = "ylg-ma-art";
+        if (img.setAttribute) {
+          img.setAttribute("data-slot", String(slot));
+          img.setAttribute("alt", "");
+          img.setAttribute("aria-hidden", "true");
+          img.setAttribute("decoding", "async");
+        }
+        host.appendChild(img);
+        ma.artImgs[slot] = img;
+      }
+      var canvas = document.createElement("canvas");
+      canvas.className = "ylg-ma-video";
+      canvas.width = MA_W;
+      canvas.height = MA_H;
+      if (canvas.setAttribute) canvas.setAttribute("aria-hidden", "true");
+      host.appendChild(canvas);
+      ma.host = host;
+      ma.canvas = canvas;
+      ma.ctx = canvas.getContext ? canvas.getContext("2d", { willReadFrequently: false }) : null;
+      if (ma.ctx) {
+        ma.ctx.imageSmoothingEnabled = true;
+        ma.ctx.imageSmoothingQuality = "medium";
+      }
+    }
+    if (!ma.tiny) {
+      var t = document.createElement("canvas");
+      t.width = MA_TINY_W;
+      t.height = MA_TINY_H;
+      ma.tiny = t;
+      ma.tinyCtx = t.getContext ? t.getContext("2d", { willReadFrequently: true }) : null;
+    }
+    var parent = document.body || document.documentElement;
+    if (parent && ma.host.parentNode !== parent) {
+      if (parent.prepend) parent.prepend(ma.host);
+      else if (parent.insertBefore) parent.insertBefore(ma.host, parent.firstChild || null);
+      else if (parent.appendChild) parent.appendChild(ma.host);
+    }
+  }
+
+  function applyMusicAmbientStyle(view) {
+    if (!ma.host || !ma.host.style || !ma.host.style.setProperty) return;
+    var amb = (currentSettings && currentSettings.ambientLight) || {};
+    var blur = envClamp(Number(amb.blur), 0, 140, 30);
+    var brightness = envClamp(Number(amb.brightness), 0, 2, 1.5);
+    var saturation = envClamp(Number(amb.saturation), 0, 2, 1.1);
+    var contrast = envClamp(Number(amb.contrast), 0, 2, 1);
+    var vibrance = envClamp(Number(amb.vibrance), 0, 2, 1.05);
+    var spread = envClamp(Number(amb.spread), 0, 200, 162);
+    var intensity = envClamp(Number(amb.intensity), 0, 1, 1);
+    var blurPx = Math.round(36 + (blur / 140) * 68);
+    var brightOut = Math.round((0.36 + brightness * 0.34) * 1000) / 1000;
+    var satOut = Math.round(Math.max(0.2, saturation * (0.65 + vibrance * 0.35) * 1.25) * 1000) / 1000;
+    var conOut = Math.round((0.85 + contrast * 0.18) * 1000) / 1000;
+    var scaleOut = Math.round((1.12 + (spread / 200) * 0.36) * 1000) / 1000;
+    var opacityOut = view === "player"
+      ? envClamp((0.56 + (brightness - 1) * 0.18) * (0.4 + intensity * 0.6), 0.22, 0.92, 0.72)
+      : envClamp((0.26 + (brightness - 1) * 0.08) * (0.4 + intensity * 0.6), 0.10, 0.42, 0.28);
+    ma.host.style.setProperty("--ylg-ma-blur", blurPx + "px");
+    ma.host.style.setProperty("--ylg-ma-brightness", String(brightOut));
+    ma.host.style.setProperty("--ylg-ma-saturate", String(satOut));
+    ma.host.style.setProperty("--ylg-ma-contrast", String(conOut));
+    ma.host.style.setProperty("--ylg-ma-scale", String(scaleOut));
+    ma.host.style.setProperty("--ylg-ma-opacity", String(Math.round(opacityOut * 1000) / 1000));
+    if (ma.host.setAttribute) {
+      ma.host.setAttribute("data-view", view);
+      ma.host.setAttribute("data-source", ma.source);
+    }
+    if (document.documentElement && document.documentElement.setAttribute) {
+      document.documentElement.setAttribute("data-ylg-music-ambient", view);
+    }
+  }
+
+  function syncMusicArtwork() {
+    var nextSrc = findMusicArtworkSrc();
+    if (!nextSrc || nextSrc === ma.artSrc) return;
+    var nextSlot = ma.artSrc ? (1 - ma.activeSlot) : 0;
+    var nextImg = ma.artImgs[nextSlot];
+    var prevImg = ma.artImgs[1 - nextSlot];
+    if (nextImg) {
+      nextImg.setAttribute("src", nextSrc);
+      nextImg.setAttribute("data-active", "1");
+    }
+    if (prevImg && prevImg !== nextImg) {
+      prevImg.removeAttribute("data-active");
+    }
+    ma.activeSlot = nextSlot;
+    ma.artSrc = nextSrc;
+  }
+
+  function unbindMusicVideo() {
+    if (ma.video && ma.rvfcId !== null && ma.video.cancelVideoFrameCallback) {
+      try { ma.video.cancelVideoFrameCallback(ma.rvfcId); } catch (e) {}
+    }
+    ma.rvfcId = null;
+    ma.video = null;
+  }
+
+  function drawMusicVideoFrame() {
+    if (!ma.active || ma.source !== "video" || !ma.video || !ma.ctx || !ma.tinyCtx || document.hidden) return false;
+    var v = ma.video;
+    if (v.readyState < 2 || v.ended) return false;
+    var amb = (currentSettings && currentSettings.ambientLight) || {};
+    var fps = envClamp(Number(amb.fpsLimit), 1, 60, 16);
+    var minMs = Math.round(1000 / fps);
+    var now = Date.now();
+    if (now - ma.lastDraw < minMs) return false;
+    ma.lastDraw = now;
+    try {
+      ma.tinyCtx.drawImage(v, 0, 0, MA_TINY_W, MA_TINY_H);
+      ma.ctx.globalCompositeOperation = "source-over";
+      ma.ctx.clearRect(0, 0, MA_W, MA_H);
+      ma.ctx.drawImage(ma.tiny, -8, -6, MA_W + 16, MA_H + 12);
+      if (now - ma.lastTintPush >= 1500 && root.YLG_TINT && typeof root.YLG_TINT.ingestFrameColor === "function") {
+        var de = document.documentElement;
+        var scrubbing = !!(de && de.getAttribute && de.getAttribute("data-ylg-scrubbing") === "1");
+        if (!scrubbing) {
+          ma.lastTintPush = now;
+          var img = ma.tinyCtx.getImageData(0, 0, MA_TINY_W, MA_TINY_H).data;
+          var r = 0, g = 0, b = 0, n = 0;
+          for (var i = 0; i < img.length; i += 16) {
+            if (img[i + 3] < 8) continue;
+            r += img[i]; g += img[i + 1]; b += img[i + 2]; n++;
+          }
+          if (n > 0) root.YLG_TINT.ingestFrameColor(Math.round(r / n), Math.round(g / n), Math.round(b / n));
+        }
+      }
+      return true;
+    } catch (e) {
+      ma.videoBlockedSrc = v.currentSrc || v.src || "__blocked__";
+      ma.source = "art";
+      unbindMusicVideo();
+      if (ma.host && ma.host.setAttribute) ma.host.setAttribute("data-source", "art");
+      return false;
+    }
+  }
+
+  function bindMusicVideo(v) {
+    if (v === ma.video && ma.rvfcId !== null) return;
+    unbindMusicVideo();
+    ma.video = v;
+    ma.lastDraw = 0;
+    if (!v) return;
+    drawMusicVideoFrame();
+    if (v.requestVideoFrameCallback) {
+      var tick = function () {
+        ma.rvfcId = null;
+        if (!ma.active || ma.source !== "video" || ma.video !== v) return;
+        drawMusicVideoFrame();
+        if (ma.active && ma.source === "video" && ma.video === v && !document.hidden && !v.paused && !v.ended) {
+          ma.rvfcId = v.requestVideoFrameCallback(tick);
+        }
+      };
+      ma.rvfcId = v.requestVideoFrameCallback(tick);
+    }
+  }
+
+  function musicStop() {
+    ma.active = false;
+    ma.source = "art";
+    ma.view = "browse";
+    ma.artSrc = "";
+    ma.lastDraw = 0;
+    ma.lastTintPush = 0;
+    ma.videoBlockedSrc = "";
+    if (ma.pollTimer !== null) { clearInterval(ma.pollTimer); ma.pollTimer = null; }
+    unbindMusicVideo();
+    if (ma.host && ma.host.parentNode && ma.host.parentNode.removeChild) {
+      ma.host.parentNode.removeChild(ma.host);
+    }
+    ma.host = null;
+    ma.artImgs = [null, null];
+    ma.canvas = null;
+    ma.ctx = null;
+    if (document.documentElement && document.documentElement.removeAttribute) {
+      document.documentElement.removeAttribute("data-ylg-music-ambient");
+    }
+  }
+
+  function musicSync(p) {
+    if (!started || !isMusicSite() || !musicAmbientAllowed(currentSettings, p && p.mode)) {
+      musicStop();
+      return;
+    }
+    var view = (p && (p.mode === "music-player" || p.mode === "fullscreen")) ? "player" : "browse";
+    var useVideo = isMusicVideoMode(p);
+    var nextSource = useVideo ? "video" : "art";
+    ma.active = true;
+    ma.view = view;
+    ma.source = nextSource;
+    ensureMusicHost();
+    syncMusicArtwork();
+    applyMusicAmbientStyle(view);
+    if (useVideo) {
+      bindMusicVideo(p.video);
+    } else {
+      unbindMusicVideo();
+    }
+    if (ma.pollTimer === null) {
+      ma.pollTimer = setInterval(function () {
+        if (!ma.active || document.hidden) return;
+        var live = detectPlayer();
+        var liveView = (live && (live.mode === "music-player" || live.mode === "fullscreen")) ? "player" : "browse";
+        var wantVideo = isMusicVideoMode(live);
+        var wantSource = wantVideo ? "video" : "art";
+        syncMusicArtwork();
+        if (liveView !== ma.view || wantSource !== ma.source) {
+          ma.view = liveView;
+          ma.source = wantSource;
+          applyMusicAmbientStyle(liveView);
+        }
+        if (wantVideo) {
+          bindMusicVideo(live.video);
+          if (ma.rvfcId === null) drawMusicVideoFrame();
+        } else if (ma.video) {
+          unbindMusicVideo();
+        }
+      }, 1200);
+    }
+  }
+
+  function musicStats() {
+    return {
+      active: ma.active,
+      mounted: !!(ma.host && ma.host.parentNode),
+      source: ma.source,
+      view: ma.view,
+      hasArtwork: !!ma.artSrc,
+      hasVideo: !!ma.video
+    };
+  }
+
   function detectPlayer() {
     try {
       var NAV = root.YLG_NAV;
@@ -1089,6 +1451,7 @@
     envSchedule(0, true);
     var p = detectPlayer();
     shortsSync(p);
+    musicSync(p);
     var vendor = root.YLG_AMBIENT_VENDOR;
     if (vendor && vendor.refreshMode) {
       vendor.refreshMode(p.mode);
@@ -1141,6 +1504,7 @@
     started = false;
     envStop();
     shortsStop();
+    musicStop();
     if (syncTimer !== null) { clearTimeout(syncTimer); syncTimer = null; }
     if (unsubVendor) { unsubVendor(); unsubVendor = null; }
     if (unsubNav) { try { unsubNav(); } catch (e) {} unsubNav = null; }
@@ -1153,9 +1517,10 @@
     var vendor = root.YLG_AMBIENT_VENDOR;
     var vendorStats = (vendor && vendor.stats) ? vendor.stats() : null;
     return {
-      mounted: !!(vendorStats && vendorStats.state === "upstream") || sg.active,
+      mounted: !!(vendorStats && vendorStats.state === "upstream") || sg.active || ma.active,
       envelope: envStats(),
       shorts: shortsStats(),
+      music: musicStats(),
       vendor: vendorStats
     };
   }

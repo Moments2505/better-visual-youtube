@@ -7,7 +7,8 @@
     "ytd-compact-video-renderer",
     "ytd-playlist-video-renderer",
     "ytd-grid-video-renderer",
-    "yt-lockup-view-model"
+    "yt-lockup-view-model",
+    "ytmusic-two-row-item-renderer"
   ].join(", ");
 
   var EXCLUDED_SELECTOR = [
@@ -16,7 +17,11 @@
     "ytd-miniplayer",
     ".ytp-ce-element",
     ".ytp-endscreen-content",
-    ".ytp-videowall-still"
+    ".ytp-videowall-still",
+    "ytmusic-player-bar",
+    "ytmusic-player",
+    "ytmusic-player-page",
+    "ytmusic-nav-bar"
   ].join(", ");
 
   var THUMB_IMG_SELECTOR = [
@@ -24,7 +29,8 @@
     "yt-thumbnail-view-model img",
     "a#thumbnail img",
     ".yt-thumbnail-view-model__image img",
-    ".ytThumbnailViewModelImage img"
+    ".ytThumbnailViewModelImage img",
+    "ytmusic-thumbnail-renderer img"
   ].join(", ");
 
   var AVATAR_SELECTOR = [
@@ -93,7 +99,8 @@
       var img = fallbackImgs[i];
       var fSrc = usableSrc(img);
       if (!fSrc) continue;
-      if (fSrc.indexOf("ytimg.com") !== -1 || fSrc.indexOf("ggpht.com") !== -1 || (img.width || 0) >= 96) {
+      if (fSrc.indexOf("ytimg.com") !== -1 || fSrc.indexOf("ggpht.com") !== -1 ||
+          fSrc.indexOf("lh3.googleusercontent.com") !== -1 || (img.width || 0) >= 96) {
         return fSrc;
       }
     }

@@ -2,13 +2,13 @@
 
 # Better Visual for YouTube
 
-Thêm một diện mạo mới cho YouTube với lớp kính trong, ánh sáng theo video và chuyển động trên giao diện.
+Thêm một diện mạo mới cho YouTube và YouTube Music với lớp kính trong, ánh sáng theo video/ảnh bìa và chuyển động mượt mà trên giao diện.
 
 **[Tải bản mới nhất](https://github.com/Moments2505/better-visual-youtube/releases/latest)** · [Changelog](CHANGELOG.md) · [English](README.md) · [Báo lỗi](https://github.com/Moments2505/better-visual-youtube/issues)
 
 Tiện ích miễn phí, mã nguồn mở, dành cho Microsoft Edge và Google Chrome trên máy tính.
 
-**Bản chính thức mới nhất: [0.9.2](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.9.2).** Bản vá khẩn cấp khôi phục hoàn toàn Ambient Light trên YouTube thực tế bằng cách sửa lỗi khóa chết `initAmbientlightPromise` ở `v0.9.1`, gia cố điều hướng SPA Trang chủ ↔ Watch (`document`/`window`, `YLG_NAV`, `visibilitychange`, chờ `ytd-app` mount trễ) và khôi phục bám lại thẻ `<video>` bị hoán đổi bằng observer khoanh vùng hẹp ngay trên player (đạt 9/9 kịch bản Edge Chromium kể cả kiểm tra pixel chế độ Rạp chiếu phim và 28/28 bộ test). [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.9.2.md)
+**Bản chính thức mới nhất: [0.10.0](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.10.0).** Hỗ trợ mượt mà toàn diện cho **YouTube Music (`music.youtube.com`)** với giao diện Liquid Glass đồng bộ, engine Ambient Light chuyên biệt (crossfade ảnh bìa 2 lớp thuần GPU 0% vòng lặp CPU ở chế độ Bài hát + canvas GPU song tuyến tính nối Single Frame Bus ở chế độ Video), nền bầu trời Daylight Sky & thời tiết tự nhường ngay khi mở Now Playing, viền kính đồng bộ màu ảnh bìa, Card Halo, Rạp phim nhập vai, HUD phím tắt nổi phía trên thanh phát và nhả blur khi kéo tua — đã kiểm chứng qua 29/29 bộ test tự động, 8/8 kịch bản Edge Chromium YouTube Music và 9/9 kịch bản hồi quy YouTube Desktop. [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.10.0.md)
 
 ## Thêm chiều sâu cho giao diện
 

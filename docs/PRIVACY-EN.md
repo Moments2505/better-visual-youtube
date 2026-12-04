@@ -1,8 +1,8 @@
 # Better Visual for YouTube — Privacy policy
 
-Developer: QuanNguyen. Last updated: 21 November 2026.
+Developer: QuanNguyen. Last updated: 4 December 2026.
 
-Better Visual for YouTube adds glass effects, animations and Ambient Light to YouTube on desktop. You can use it without creating an account.
+Better Visual for YouTube adds glass effects, animations and Ambient Light to YouTube and YouTube Music on desktop. You can use it without creating an account.
 
 ## Information processed on your device
 
@@ -27,7 +27,7 @@ You may copy your feedback or open a draft in your email app. Feedback reaches Q
 ## Permissions
 
 - Storage (`storage`): retain settings locally (`chrome.storage.local`) and optionally sync your appearance preferences across your signed-in browser profile (`chrome.storage.sync`).
-- Access to `https://www.youtube.com/*`: apply styles, discover the player and produce the chosen visual effects on desktop YouTube pages.
+- Access to `https://www.youtube.com/*` and `https://music.youtube.com/*`: apply styles, discover the player and produce the chosen visual effects on desktop YouTube and YouTube Music pages.
 - Optional access to `https://api.open-meteo.com/*` and `https://geocoding-api.open-meteo.com/*`: fetch chosen-city weather and city-search results, only when you explicitly enable or use those features. You can revoke it at any time in your browser's extension site-access controls.
 
 The extension does not request access to all websites or permission to read browser history.

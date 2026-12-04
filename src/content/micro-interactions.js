@@ -332,10 +332,12 @@
   }
   function down(e) {
     if (document.documentElement.getAttribute("data-ylg-enabled") !== "true" || (e.button !== undefined && e.button !== 0)) return;
-    var node = e.target && e.target.closest && e.target.closest(".ytp-progress-bar-container, .ytp-volume-panel");
+    var node = e.target && e.target.closest && e.target.closest(
+      ".ytp-progress-bar-container, .ytp-volume-panel, ytmusic-player-bar tp-yt-paper-slider#progress-bar, ytmusic-player-bar tp-yt-paper-slider#volume-slider"
+    );
     if (!node) return;
     release(); dragging = node; node.setAttribute("data-ylg-dragging", "1");
-    if (e.target.closest(".ytp-progress-bar-container")) {
+    if (e.target.closest(".ytp-progress-bar-container, ytmusic-player-bar tp-yt-paper-slider#progress-bar")) {
       document.documentElement.setAttribute("data-ylg-scrubbing", "1");
     } else {
       var area = e.target.closest(".ytp-volume-area");
@@ -358,8 +360,9 @@
   }
   function click(e) {
     if (!allowed()) return;
-    var button = e.target && e.target.closest && e.target.closest(".ytp-play-button");
-    var svg = button && button.querySelector("svg");
+    var button = e.target && e.target.closest &&
+      (e.target.closest(".ytp-play-button") || e.target.closest("ytmusic-player-bar #play-pause-button"));
+    var svg = button && typeof button.querySelector === "function" && button.querySelector("svg");
     if (!svg || typeof svg.animate !== "function") return;
     if (iconAnimation) iconAnimation.cancel();
     var run = svg.animate([{ scale: ".92" }, { scale: "1" }],

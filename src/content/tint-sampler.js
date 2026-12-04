@@ -38,9 +38,27 @@
   var canvas = null;
   var ctx = null;
   var allowThumbFallback = false;
+  var artSrc = "";
+  var artReady = false;
+  var artFailedSrc = "";
+  var artColor = null;
+  var artProbe = null;
   var MIN_INTERVAL = 700;          // ≤ ~1.4 Hz; a colour wash does not need more
   var ASYNC_MIN_INTERVAL = 1500;   // lighter ~0.67 Hz async budget during active playback
   var EXTERNAL_TTL = 5500;         // suppress duplicate video capture across BarDetection's 5s stable cooldown
+  var INTERACTING_SELECTOR =
+    '.ytp-progress-bar-container:hover, .ytp-volume-area:hover, ' +
+    'ytmusic-player-bar tp-yt-paper-slider#progress-bar:hover, ' +
+    'ytmusic-player-bar tp-yt-paper-slider#volume-slider:hover, [data-ylg-dragging="1"]';
+
+  function isMusicSite() {
+    try {
+      if (root.location && root.location.hostname === "music.youtube.com") return true;
+      var de = document.documentElement;
+      if (de && de.getAttribute && de.getAttribute("data-ylg-site") === "music") return true;
+    } catch (e) {}
+    return false;
+  }
 
   function onPointerMove() { lastPointerAt = Date.now(); }
   function isFedByAmbient() {
@@ -55,7 +73,8 @@
   var firstVisibleThumb = function () {
     var list = document.querySelectorAll(
       "ytd-rich-item-renderer ytd-thumbnail img, ytd-video-renderer ytd-thumbnail img, " +
-      "ytd-compact-video-renderer ytd-thumbnail img, ytd-grid-video-renderer ytd-thumbnail img"
+      "ytd-compact-video-renderer ytd-thumbnail img, ytd-grid-video-renderer ytd-thumbnail img, " +
+      "ytmusic-two-row-item-renderer ytmusic-thumbnail-renderer img"
     );
     for (var i = 0; i < list.length; i++) {
       var img = list[i];
@@ -67,6 +86,86 @@
     }
     return null;
   };
+
+  function validArtUrl(src) {
+    if (typeof src !== "string") return "";
+    var s = src.trim();
+    if (!s || s === "about:blank" || s.indexOf("data:image/gif") === 0) return "";
+    return s;
+  }
+
+  function findActiveMusicArt() {
+    var sels = [
+      "ytmusic-player #song-image img#img",
+      "ytmusic-player #song-image img",
+      "ytmusic-player-bar img.image",
+      "ytmusic-player-bar .middle-controls img"
+    ];
+    for (var i = 0; i < sels.length; i++) {
+      var img = document.querySelector(sels[i]);
+      if (!img) continue;
+      var src = validArtUrl(img.currentSrc || (img.getAttribute && img.getAttribute("src")) || img.src || "");
+      if (src) return { el: img, src: src };
+    }
+    try {
+      var ms = root.navigator && root.navigator.mediaSession;
+      var list = ms && ms.metadata && ms.metadata.artwork;
+      if (Array.isArray(list) && list.length) {
+        for (var j = list.length - 1; j >= 0; j--) {
+          var mSrc = validArtUrl(list[j] && list[j].src);
+          if (mSrc) return { el: null, src: mSrc };
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function sampleMusicArtwork() {
+    var found = findActiveMusicArt();
+    if (!found || !found.src) return null;
+    if (found.src === artFailedSrc) return null;
+    if (found.src === artSrc && artReady) return artColor;
+    // Fast path: directly read same-origin / data / blob DOM image without extra fetch.
+    if (found.el && found.el.complete && found.el.naturalWidth > 0) {
+      var direct = readCanvasResult(found.el, false);
+      if (direct.ok) {
+        artSrc = found.src;
+        artReady = true;
+        artColor = direct.color;
+        return artColor;
+      }
+    }
+    if (found.src === artSrc) return null;
+    artSrc = found.src;
+    artReady = false;
+    artColor = null;
+    if (typeof root.Image !== "function") return null;
+    var targetSrc = found.src;
+    try {
+      var probe = new root.Image();
+      probe.crossOrigin = "anonymous";
+      artProbe = probe;
+      probe.onload = function () {
+        if (!active || artSrc !== targetSrc || artProbe !== probe) return;
+        var res = readCanvasResult(probe, false);
+        artReady = true;
+        artColor = res.ok ? res.color : null;
+        if (!res.ok) artFailedSrc = targetSrc;
+        else if (artColor) publish(artColor);
+      };
+      probe.onerror = function () {
+        if (artSrc === targetSrc) {
+          artFailedSrc = targetSrc;
+          artReady = true;
+          artColor = null;
+        }
+      };
+      probe.src = targetSrc;
+    } catch (e) {
+      artFailedSrc = targetSrc;
+    }
+    return null;
+  }
 
   function surface() {
     if (!canvas) {
@@ -152,9 +251,7 @@
       return true;
     }
     if (video && video.seeking) return true;
-    return !!document.querySelector(
-      '.ytp-progress-bar-container:hover, .ytp-volume-area:hover, [data-ylg-dragging="1"]'
-    );
+    return !!document.querySelector(INTERACTING_SELECTOR);
   }
 
   /** Single Frame Bus entry #1: zero-readback RGB computed by Ambient BarDetection worker. */
@@ -197,11 +294,13 @@
     // turns the global selector into per-frame work.
     if (now - lastRun < MIN_INTERVAL) return last;
     lastRun = now;
-    if ((video && video.seeking) || document.querySelector(
-      '.ytp-progress-bar-container:hover, .ytp-volume-area:hover, [data-ylg-dragging="1"]')) return last;
+    if ((video && video.seeking) || document.querySelector(INTERACTING_SELECTOR)) return last;
     var color = null;
     if (video && video.readyState >= 2 && !video.paused && !video.ended) {
       color = readFrom(video, true);
+    }
+    if (!color && !video && isMusicSite()) {
+      color = sampleMusicArtwork();
     }
     if (!color && !video && allowThumbFallback) {
       var img = firstVisibleThumb();
@@ -221,8 +320,7 @@
     var docEl = document.documentElement;
     if (docEl && docEl.getAttribute && (docEl.getAttribute("data-ylg-scrubbing") === "1" || docEl.getAttribute("data-ylg-player-transition") === "1")) return;
     lastRun = now;
-    if ((video && video.seeking) || document.querySelector(
-      '.ytp-progress-bar-container:hover, .ytp-volume-area:hover, [data-ylg-dragging="1"]')) return;
+    if ((video && video.seeking) || document.querySelector(INTERACTING_SELECTOR)) return;
     if (video && video.readyState >= 2 && !video.paused && !video.ended) {
       inFlight = true;
       try {
@@ -251,6 +349,10 @@
       }
       return;
     }
+    if (!video && isMusicSite()) {
+      var cArt = sampleMusicArtwork();
+      if (cArt) { publish(cArt); return; }
+    }
     if (!video && allowThumbFallback) {
       var img = firstVisibleThumb();
       if (img) {
@@ -260,15 +362,26 @@
     }
   }
 
+  function isRenderableVideo(v) {
+    if (!v) return false;
+    if (!isMusicSite()) return true;
+    var vw = Number(v.videoWidth) || 0;
+    var vh = Number(v.videoHeight) || 0;
+    return vw >= 64 && vh >= 64;
+  }
+
   function currentVideo() {
-    var direct = document.querySelector("ytd-watch-flexy:not([hidden]) video.html5-main-video, #movie_player video.html5-main-video");
-    if (direct) return direct;
+    if (!isMusicSite()) {
+      var direct = document.querySelector("ytd-watch-flexy:not([hidden]) video.html5-main-video, #movie_player video.html5-main-video");
+      if (direct) return direct;
+    }
     if (root.YLG_NAV && root.YLG_NAV.getPlayer) {
       try {
         var p = root.YLG_NAV.getPlayer();
-        if (p && p.video) return p.video;
+        if (p && p.video && isRenderableVideo(p.video)) return p.video;
       } catch (e) {}
     }
+    if (isMusicSite()) return null;
     return document.querySelector("video.html5-main-video, #movie_player video");
   }
 
@@ -331,6 +444,11 @@
     try { document.removeEventListener("pointermove", onPointerMove); } catch (e) {}
     try { document.removeEventListener("visibilitychange", onVisibility); } catch (e) {}
     unbindVideo();
+    artSrc = "";
+    artReady = false;
+    artFailedSrc = "";
+    artColor = null;
+    artProbe = null;
     last = null;
     lastRun = 0;
     lastExternalAt = 0;

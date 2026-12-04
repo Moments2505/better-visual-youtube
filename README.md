@@ -2,13 +2,13 @@
 
 # Better Visual for YouTube
 
-A fresh look for YouTube, with transparent glass surfaces, colour that follows your video, and animations throughout the interface.
+A fresh look for YouTube and YouTube Music, with transparent glass surfaces, colour that follows your video or album art, and animations throughout the interface.
 
 **[Download latest release](https://github.com/Moments2505/better-visual-youtube/releases/latest)** · [Changelog](CHANGELOG.md) · [Tiếng Việt](README-VI.md) · [Report an issue](https://github.com/Moments2505/better-visual-youtube/issues)
 
 Free and open source, made for desktop Microsoft Edge and Google Chrome.
 
-**Latest release: [0.9.2](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.9.2).** Hotfix restoring Ambient Light initialization on real YouTube by fixing the `v0.9.1` `initAmbientlightPromise` early-return deadlock, hardening Home ↔ Watch SPA navigation (`document`/`window` events, `YLG_NAV`, `visibilitychange`, and late `ytd-app` recovery), and restoring zero-overhead scoped `<video>` swap reattachment (verified 9/9 offline Edge Chromium lifecycle scenarios including Theater glow pixels + 28/28 suites). [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.9.2.md)
+**Latest release: [0.10.0](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.10.0).** Full **YouTube Music (`music.youtube.com`)** support with cohesive Liquid Glass styling, a dedicated Music Ambient Light engine (zero-CPU-loop dual-slot album-art crossfade in Song Mode + GPU bilinear ambient canvas & Single Frame Bus in Video Mode), Daylight Sky & live weather on browse routes with instant Now Playing handoff, artwork-synced Glass Rim & Media Tint, Card Halo, Immersive Cinema, quick hotkeys above the player bar, and smooth scrubber backdrop release — verified across 29/29 automated suites, 8/8 headless Edge YouTube Music E2E scenarios, and 9/9 Desktop YouTube Watch scenarios. [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.10.0.md)
 
 ## A little more depth
 

@@ -70,7 +70,8 @@
     if (bgSuspended || isPageHidden()) return false;
     var amb = settings && settings.ambientLight;
     if (!settings || settings.enabled === false || !amb || amb.enabled === false || !ambientAllowed(settings)) return false;
-    if (currentMode === "shorts" || currentMode === "miniplayer") return false;
+    if (currentMode === "shorts" || currentMode === "miniplayer" ||
+        currentMode === "music-player" || currentMode === "music-bar") return false;
     var modes = amb.modes || {};
     if (currentMode === "fullscreen") return modes.fullscreen === true;
     return modes[currentMode === "theater" ? "theater" : "normal"] !== false;

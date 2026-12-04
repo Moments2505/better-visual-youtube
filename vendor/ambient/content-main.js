@@ -7318,6 +7318,8 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
   };
   let waitingForYtdApp = false;
   const loadAmbientlight = async () => {
+    if ((typeof location !== 'undefined' && location && location.hostname === 'music.youtube.com') ||
+        (typeof document !== 'undefined' && document && typeof document.querySelector === 'function' && document.querySelector('ytmusic-app'))) return;
     if (window.ambientlight) return;
     if (document.querySelector('#player-control-container')) return;
     let observerTarget = document.querySelector('ytd-app');
@@ -7441,6 +7443,7 @@ Video ready state: ${readyStateToString(videoElem === null || videoElem === void
     armWatchObserver();
   };
   const onLoad = wrapErrorHandler(async function onLoadCallback() {
+    if (typeof location !== 'undefined' && location && location.hostname === 'music.youtube.com') return;
     if (window.ambientlight !== undefined) return;
     if (window.YLG_AMBIENT_VENDOR && typeof window.YLG_AMBIENT_VENDOR.waitUntilEnabled === 'function') {
       await window.YLG_AMBIENT_VENDOR.waitUntilEnabled();

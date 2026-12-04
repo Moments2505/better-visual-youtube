@@ -21,7 +21,10 @@ for (let i = 0; i < args.length; i++) {
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 assert.ok(manifest.description.length <= 132, "Manifest description exceeds 132 characters");
 assert.deepEqual(manifest.permissions, ["storage"]);
-assert.deepEqual(manifest.host_permissions, ["https://www.youtube.com/*"]);
+assert.deepEqual(manifest.host_permissions, [
+  "https://www.youtube.com/*",
+  "https://music.youtube.com/*"
+]);
 assert.deepEqual(manifest.optional_host_permissions, [
   "https://api.open-meteo.com/*",
   "https://geocoding-api.open-meteo.com/*"

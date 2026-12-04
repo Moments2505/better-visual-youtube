@@ -57,6 +57,16 @@
     return pathname === "/" || pathname === "/results" ||
       /^\/(?:@[^/]+|(?:channel|c|user)\/[^/]+)(?:\/|$)/.test(pathname || "");
   }
+  function eligibleYoutubeMusicPath(pathname) {
+    if (pathname === "/" || pathname === "/explore" || pathname === "/library" ||
+        pathname === "/search" || pathname === "/playlist" ||
+        pathname === "/moods_and_genres" || pathname === "/charts" ||
+        pathname === "/new_releases" || pathname === "/history" ||
+        pathname === "/podcasts" || pathname === "/episodes") {
+      return true;
+    }
+    return /^\/(?:library|browse|channel)\/[^/]+(?:\/|$)/i.test(pathname || "");
+  }
   async function search(name) {
     if (typeof name !== "string" || name.trim().length < 2 || name.length > 100) return { status: "invalid", places: [] };
     if (!await allowed()) return { status: "permission", places: [] };
@@ -71,7 +81,13 @@
     if (sender.id !== chrome.runtime.id || !message) return;
     var popup = sender.url === chrome.runtime.getURL("src/popup/popup.html");
     var page = false;
-    try { var url = new URL(sender.url); page = url.origin === "https://www.youtube.com" && eligibleYoutubePath(url.pathname) && sender.frameId === 0; } catch (_) {}
+    try {
+      var url = new URL(sender.url);
+      page = sender.frameId === 0 && (
+        (url.origin === "https://www.youtube.com" && eligibleYoutubePath(url.pathname)) ||
+        (url.origin === "https://music.youtube.com" && eligibleYoutubeMusicPath(url.pathname))
+      );
+    } catch (_) {}
     if (message.type === "ylg:weather" && (popup || page)) weather().then(reply, function () { reply({ status: "offline" }); });
     else if (message.type === "ylg:city-search" && popup) search(message.name).then(reply, function () { reply({ status: "offline", places: [] }); });
     else return;

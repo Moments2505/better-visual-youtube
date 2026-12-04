@@ -263,6 +263,10 @@
       if (doc.readyState === "loading") {
         doc.addEventListener("DOMContentLoaded", function onDCL() {
           doc.removeEventListener("DOMContentLoaded", onDCL);
+          if (lastApplied && S.isYouTubeMusicDocument && S.isYouTubeMusicDocument(doc) && de.getAttribute("data-ylg-site") !== "music") {
+            S.applySettingsToDocument(doc, lastApplied);
+            applyAmbient(lastApplied);
+          }
           scheduleApply(0);
         });
       }
