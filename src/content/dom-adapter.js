@@ -137,14 +137,15 @@
     var g = generation;
     pruneDetached();
     SEL.invalidate(); // fresh queries each pass (DOM changes under us)
+    var isMusicSite = false;
     try {
       var de = document.documentElement;
       if (de && de.setAttribute) {
-        var isMusic = (root.YLG_SETTINGS && typeof root.YLG_SETTINGS.isYouTubeMusicDocument === "function")
+        isMusicSite = (root.YLG_SETTINGS && typeof root.YLG_SETTINGS.isYouTubeMusicDocument === "function")
           ? root.YLG_SETTINGS.isYouTubeMusicDocument(document)
           : ((typeof location !== "undefined" && location && location.hostname === "music.youtube.com") ||
              !!(document.querySelector && document.querySelector("ytmusic-app")));
-        if (isMusic && de.getAttribute("data-ylg-site") !== "music") {
+        if (isMusicSite && de.getAttribute("data-ylg-site") !== "music") {
           de.setAttribute("data-ylg-site", "music");
         }
         var frosted = (document.getElementById && document.getElementById("frosted-glass")) ||
@@ -158,15 +159,15 @@
 
     // --- P0: header + search + sidebar + chips ---
     var masthead = SEL.query("masthead");
-    if (masthead) tag(masthead, "hero", { refract: true });
+    if (masthead) tag(masthead, "hero", { refract: !isMusicSite });
     var search = SEL.query("searchBoxContainer") || SEL.query("searchForm");
-    if (search) tag(search, "hero", { refract: true, interactive: true });
+    if (search) tag(search, "hero", { refract: !isMusicSite, interactive: true });
     var guideContent = SEL.query("guideContent") || SEL.query("guide");
-    if (guideContent) tag(guideContent, "hero", { refract: true });
+    if (guideContent) tag(guideContent, "hero", { refract: !isMusicSite });
     var musicMiniGuide = SEL.query("musicMiniGuide");
     if (musicMiniGuide) tag(musicMiniGuide, "hero", { refract: false });
     var musicPlayerBar = SEL.query("musicPlayerBar");
-    if (musicPlayerBar) tag(musicPlayerBar, "hero", { refract: true });
+    if (musicPlayerBar) tag(musicPlayerBar, "hero", { refract: false });
 
     var chips = SEL.queryAll("chip");
     for (var c = 0; c < chips.length && c < 40; c++) tag(chips[c], "chip");

@@ -150,16 +150,15 @@ function buildYtmDom() {
   };
 }
 
-test("manifest.json grants music.youtube.com to Liquid Glass while keeping MAIN-world vendor script www.youtube.com-only", () => {
+test("manifest.json isolates music.youtube.com into its own clean content_scripts bundle free of desktop YouTube CSS/JS", () => {
   const manifest = JSON.parse(read("manifest.json"));
   assert.ok(manifest.host_permissions.includes("https://www.youtube.com/*"));
   assert.ok(manifest.host_permissions.includes("https://music.youtube.com/*"));
   assert.equal(manifest.host_permissions.length, 2, "only www.youtube.com and music.youtube.com host permissions");
 
-  const mainBundle = manifest.content_scripts[0];
-  assert.ok(mainBundle.matches.includes("https://www.youtube.com/*"));
-  assert.ok(mainBundle.matches.includes("https://music.youtube.com/*"));
-  assert.ok(mainBundle.css.includes("src/styles/youtube-music.css"), "youtube-music.css must be loaded in content_scripts[0]");
+  const desktopBundle = manifest.content_scripts[0];
+  assert.deepEqual(desktopBundle.matches, ["https://www.youtube.com/*"], "desktop bundle stays strictly www.youtube.com-only");
+  assert.ok(!desktopBundle.css.includes("src/styles/youtube-music.css"), "desktop bundle does not load youtube-music.css");
 
   const mainWorldInjected = manifest.content_scripts.find((cs) => cs.world === "MAIN");
   assert.ok(mainWorldInjected, "MAIN-world injected script entry exists");
@@ -168,6 +167,30 @@ test("manifest.json grants music.youtube.com to Liquid Glass while keeping MAIN-
     ["https://www.youtube.com/*"],
     "vendor/ambient/injected.js must remain strictly www.youtube.com-only"
   );
+
+  const musicBundle = manifest.content_scripts.find((cs) => cs.matches.includes("https://music.youtube.com/*"));
+  assert.ok(musicBundle, "dedicated YouTube Music content_scripts entry exists");
+  assert.deepEqual(musicBundle.matches, ["https://music.youtube.com/*"]);
+  assert.ok(musicBundle.css.includes("src/styles/youtube-music.css"), "music bundle loads youtube-music.css");
+  for (const forbiddenCss of [
+    "src/styles/youtube.css",
+    "src/glass/glass-player.css",
+    "src/glass/glass-optics.css",
+    "src/glass/glass-refraction.css",
+    "src/styles/player-surface.css",
+    "src/styles/chip-surface.css",
+    "vendor/ambient/content.css"
+  ]) {
+    assert.ok(!musicBundle.css.includes(forbiddenCss), "music bundle must not load desktop CSS: " + forbiddenCss);
+  }
+  for (const forbiddenJs of [
+    "vendor/ambient/content-main.js",
+    "src/glass/glass-optics.js",
+    "src/glass/glass-refraction.js",
+    "src/content/panel-hover.js"
+  ]) {
+    assert.ok(!musicBundle.js.includes(forbiddenJs), "music bundle must not load desktop JS: " + forbiddenJs);
+  }
   assert.ok(manifest.description.length <= 132, "manifest description fits CWS 132-char limit");
 });
 
@@ -682,6 +705,46 @@ test("youtube-music.css strictly scopes to [data-ylg-site=\"music\"], preserves 
     css,
     /html\[data-ylg-enabled="true"\]\[data-ylg-site="music"\]:is\(\[data-ylg-daylight\],\s*\[data-ylg-music-ambient\]\)\s+body\s*\{[^}]*background-color:\s*transparent\s*!important/,
     "body must stay transparent so z-index:-1 backdrops paint behind ytmusic-app"
+  );
+  assert.match(
+    css,
+    /ytmusic-chip-cloud-chip-renderer\s*\{[^}]*background-color:\s*transparent\s*!important/,
+    "outer chip wrapper must stay transparent so YTM top padding never stretches into a tall box"
+  );
+  assert.match(
+    css,
+    /ytmusic-chip-cloud-chip-renderer\s+a\.ytmusic-chip-cloud-chip-renderer/,
+    "chip pill glass must target inner anchor a.ytmusic-chip-cloud-chip-renderer"
+  );
+  assert.match(
+    css,
+    /ytmusic-guide-renderer\[is-collapsed\][\s\S]*?bottom:\s*3px/,
+    "collapsed mini-guide active indicator sits centered at the bottom so it never overlaps text"
+  );
+  assert.match(
+    css,
+    /ytmusic-av-toggle\[playback-mode="ATV_PREFERRED"\]/,
+    "Song/Video segmented toggle styles active mode cleanly without overlapping inner pills"
+  );
+  assert.match(
+    css,
+    /ytmusic-player-queue-item\[selected\]::before/,
+    "selected queue item uses a clean straight ::before accent bar and frosted white highlight"
+  );
+  assert.doesNotMatch(
+    css,
+    /ytmusic-player-queue-item\[selected\]\s*\{[^}]*background-color:\s*color-mix\(in srgb,\s*var\(--ylg-accent/,
+    "selected queue item must not use muddy accent color-mix fill"
+  );
+  assert.match(
+    css,
+    /--ytmusic-player-bar-background:\s*transparent\s*!important/,
+    "player bar overrides --ytmusic-player-bar-background so translucent glass shows through"
+  );
+  assert.match(
+    css,
+    /ytmusic-app-layout\[player-page-open\]\s+#browse-page\s*\{[^}]*visibility:\s*hidden\s*!important/,
+    "browse page hides behind Now Playing so Home content never bleeds through ambient glow"
   );
   assert.match(css, /prefers-reduced-motion:\s*reduce/, "reduced-motion media query present");
   assert.match(css, /prefers-reduced-transparency:\s*reduce/, "reduced-transparency media query present");

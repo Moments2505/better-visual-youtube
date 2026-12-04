@@ -241,7 +241,7 @@
     }, wait);
   }
 
-  function envOnResize() { sg.haloCache = null; envSchedule(0, true); }
+  function envOnResize() { sg.haloCache = null; if (ma) ma.boxCache = null; envSchedule(0, true); }
   function envOnScroll() { envSchedule(120, false); }
 
   function envStop() {
@@ -1069,11 +1069,12 @@
      YOUTUBE MUSIC AMBIENT LIGHT ENGINE (Dual Album-Art Crossfade + Video GPU)
      - Song mode: 2-slot GPU-composited blurred artwork crossfade (0% CPU loop,
        zero CORS taint failures).
-     - Video mode: GPU bilinear-upscaled canvas (96x54 via 16x16) honoring
-       fpsLimit (1-60 FPS) and feeding Single Frame Bus (YLG_TINT) with zero
-       duplicate video reads. Automatically falls back to artwork on DRM/CORS.
+     - Video mode: Player-aligned GPU bilinear-upscaled canvas (128x72 via 24x14)
+       honoring fpsLimit (1-60 FPS) with atmospheric wash + edge-aligned halo,
+       feeding Single Frame Bus (YLG_TINT) using vibrant lit pixels, and falling
+       back cleanly to artwork on DRM/CORS protection.
      ========================================================================== */
-  var MA_W = 96, MA_H = 54, MA_TINY_W = 16, MA_TINY_H = 16;
+  var MA_W = 128, MA_H = 72, MA_TINY_W = 24, MA_TINY_H = 14;
   var ma = {
     active: false,
     host: null,
@@ -1084,6 +1085,11 @@
     ctx: null,
     tiny: null,
     tinyCtx: null,
+    halo: null,
+    haloCtx: null,
+    mask: null,
+    maskKey: "",
+    boxCache: null,
     video: null,
     rvfcId: null,
     pollTimer: null,
@@ -1168,7 +1174,11 @@
     var hasVideoModeAttr = false;
     try {
       var page = document.querySelector("ytmusic-player-page");
-      hasVideoModeAttr = !!(page && page.hasAttribute && page.hasAttribute("video-mode"));
+      var avToggle = document.querySelector("ytmusic-av-toggle");
+      hasVideoModeAttr = !!(
+        (page && page.hasAttribute && page.hasAttribute("video-mode")) ||
+        (avToggle && avToggle.getAttribute && avToggle.getAttribute("playback-mode") === "OMV_PREFERRED")
+      );
     } catch (e) {}
     var vw = Number(v.videoWidth) || 0;
     var vh = Number(v.videoHeight) || 0;
@@ -1245,15 +1255,17 @@
     var vibrance = envClamp(Number(amb.vibrance), 0, 2, 1.05);
     var spread = envClamp(Number(amb.spread), 0, 200, 162);
     var intensity = envClamp(Number(amb.intensity), 0, 1, 1);
-    var blurPx = Math.round(36 + (blur / 140) * 68);
-    var brightOut = Math.round((0.36 + brightness * 0.34) * 1000) / 1000;
-    var satOut = Math.round(Math.max(0.2, saturation * (0.65 + vibrance * 0.35) * 1.25) * 1000) / 1000;
-    var conOut = Math.round((0.85 + contrast * 0.18) * 1000) / 1000;
-    var scaleOut = Math.round((1.12 + (spread / 200) * 0.36) * 1000) / 1000;
+    var blurPx = Math.round(48 + (blur / 140) * 52);
+    var videoBlurPx = Math.round(32 + (blur / 140) * 34);
+    var brightOut = Math.round((0.50 + brightness * 0.28) * 1000) / 1000;
+    var satOut = Math.round(Math.max(0.4, saturation * (0.72 + vibrance * 0.28) * 1.48) * 1000) / 1000;
+    var conOut = Math.round((0.94 + contrast * 0.12) * 1000) / 1000;
+    var scaleOut = Math.round((1.14 + (spread / 200) * 0.28) * 1000) / 1000;
     var opacityOut = view === "player"
-      ? envClamp((0.56 + (brightness - 1) * 0.18) * (0.4 + intensity * 0.6), 0.22, 0.92, 0.72)
-      : envClamp((0.26 + (brightness - 1) * 0.08) * (0.4 + intensity * 0.6), 0.10, 0.42, 0.28);
+      ? envClamp((0.72 + (brightness - 1) * 0.14) * (0.45 + intensity * 0.55), 0.34, 0.90, 0.80)
+      : envClamp((0.26 + (brightness - 1) * 0.08) * (0.45 + intensity * 0.55), 0.12, 0.40, 0.28);
     ma.host.style.setProperty("--ylg-ma-blur", blurPx + "px");
+    ma.host.style.setProperty("--ylg-ma-video-blur", videoBlurPx + "px");
     ma.host.style.setProperty("--ylg-ma-brightness", String(brightOut));
     ma.host.style.setProperty("--ylg-ma-saturate", String(satOut));
     ma.host.style.setProperty("--ylg-ma-contrast", String(conOut));
@@ -1293,6 +1305,71 @@
     ma.video = null;
   }
 
+  function resolveMusicHaloBox(v, now) {
+    var ts = typeof now === "number" ? now : Date.now();
+    var vp = viewportDims();
+    var amb = (currentSettings && currentSettings.ambientLight) || {};
+    var spread = envClamp(Number(amb.spread), 40, 200, 162) / 120;
+    var key = [vp.w, vp.h, Math.round(spread * 100)].join(",");
+    if (ma.boxCache && ma.boxCache.video === v && ma.boxCache.key === key && (ts - ma.boxCache.at) < 1200) {
+      return ma.boxCache.box;
+    }
+    var rect = null;
+    try {
+      var playerEl = document.querySelector("ytmusic-player");
+      rect = envRect(v) || envRect(playerEl);
+    } catch (e) { rect = envRect(v); }
+    var px, py, pw, ph;
+    if (rect) {
+      px = (rect.left / vp.w) * MA_W;
+      py = (rect.top / vp.h) * MA_H;
+      pw = Math.max(16, (rect.width / vp.w) * MA_W);
+      ph = Math.max(12, (rect.height / vp.h) * MA_H);
+    } else {
+      pw = MA_W * 0.54;
+      ph = MA_H * 0.56;
+      px = MA_W * 0.08;
+      py = MA_H * 0.22;
+    }
+    var padX = pw * 0.38 * spread;
+    var padY = ph * 0.40 * spread;
+    var cx = px + pw / 2;
+    var cy = py + ph / 2;
+    var box = {
+      dx: px - padX,
+      dy: py - padY,
+      dw: pw + padX * 2,
+      dh: ph + padY * 2,
+      cx: cx,
+      cy: cy,
+      r0: Math.max(6, Math.min(pw, ph) * 0.35),
+      r1: Math.max(pw / 2 + padX, ph / 2 + padY) * 0.96
+    };
+    ma.boxCache = { video: v, key: key, at: ts, box: box };
+    return box;
+  }
+
+  function ensureMusicHaloMask(box) {
+    var key = [Math.round(box.cx), Math.round(box.cy), Math.round(box.r0), Math.round(box.r1)].join(",");
+    if (ma.mask && ma.maskKey === key) return ma.mask;
+    var mc = ma.mask || document.createElement("canvas");
+    mc.width = MA_W;
+    mc.height = MA_H;
+    var mctx = mc.getContext ? mc.getContext("2d") : null;
+    if (mctx && mctx.createRadialGradient) {
+      if (mctx.clearRect) mctx.clearRect(0, 0, MA_W, MA_H);
+      var grad = mctx.createRadialGradient(box.cx, box.cy, Math.max(1, box.r0), box.cx, box.cy, Math.max(6, box.r1));
+      grad.addColorStop(0, "rgba(0,0,0,0.96)");
+      grad.addColorStop(0.58, "rgba(0,0,0,0.52)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      mctx.fillStyle = grad;
+      mctx.fillRect(0, 0, MA_W, MA_H);
+    }
+    ma.mask = mc;
+    ma.maskKey = key;
+    return mc;
+  }
+
   function drawMusicVideoFrame() {
     if (!ma.active || ma.source !== "video" || !ma.video || !ma.ctx || !ma.tinyCtx || document.hidden) return false;
     var v = ma.video;
@@ -1305,9 +1382,34 @@
     ma.lastDraw = now;
     try {
       ma.tinyCtx.drawImage(v, 0, 0, MA_TINY_W, MA_TINY_H);
+      var box = resolveMusicHaloBox(v, now);
+      if (!ma.halo) {
+        var hc = document.createElement("canvas");
+        hc.width = MA_W;
+        hc.height = MA_H;
+        ma.halo = hc;
+        ma.haloCtx = hc.getContext ? hc.getContext("2d", { willReadFrequently: false }) : null;
+      }
       ma.ctx.globalCompositeOperation = "source-over";
       ma.ctx.clearRect(0, 0, MA_W, MA_H);
-      ma.ctx.drawImage(ma.tiny, -8, -6, MA_W + 16, MA_H + 12);
+      // Layer 1: Seamless atmospheric room wash
+      ma.ctx.globalAlpha = 0.62;
+      ma.ctx.drawImage(ma.tiny, -10, -8, MA_W + 20, MA_H + 16);
+      // Layer 2: Radially feathered player-aligned edge halo (zero box seam!)
+      if (ma.haloCtx) {
+        ma.haloCtx.globalCompositeOperation = "source-over";
+        ma.haloCtx.clearRect(0, 0, MA_W, MA_H);
+        ma.haloCtx.drawImage(ma.tiny, box.dx, box.dy, box.dw, box.dh);
+        ma.haloCtx.globalCompositeOperation = "destination-in";
+        ma.haloCtx.drawImage(ensureMusicHaloMask(box), 0, 0, MA_W, MA_H);
+        ma.haloCtx.globalCompositeOperation = "source-over";
+        ma.ctx.globalAlpha = 0.92;
+        ma.ctx.drawImage(ma.halo, 0, 0, MA_W, MA_H);
+      } else {
+        ma.ctx.globalAlpha = 0.85;
+        ma.ctx.drawImage(ma.tiny, box.dx, box.dy, box.dw, box.dh);
+      }
+      ma.ctx.globalAlpha = 1;
       if (now - ma.lastTintPush >= 1500 && root.YLG_TINT && typeof root.YLG_TINT.ingestFrameColor === "function") {
         var de = document.documentElement;
         var scrubbing = !!(de && de.getAttribute && de.getAttribute("data-ylg-scrubbing") === "1");
@@ -1315,11 +1417,19 @@
           ma.lastTintPush = now;
           var img = ma.tinyCtx.getImageData(0, 0, MA_TINY_W, MA_TINY_H).data;
           var r = 0, g = 0, b = 0, n = 0;
-          for (var i = 0; i < img.length; i += 16) {
+          var vr = 0, vg = 0, vb = 0, vn = 0;
+          for (var i = 0; i < img.length; i += 8) {
             if (img[i + 3] < 8) continue;
-            r += img[i]; g += img[i + 1]; b += img[i + 2]; n++;
+            var pr = img[i], pg = img[i + 1], pb = img[i + 2];
+            r += pr; g += pg; b += pb; n++;
+            var maxC = pr > pg ? (pr > pb ? pr : pb) : (pg > pb ? pg : pb);
+            var minC = pr < pg ? (pr < pb ? pr : pb) : (pg < pb ? pg : pb);
+            if ((pr + pg + pb) > 90 && (maxC - minC) > 22) {
+              vr += pr; vg += pg; vb += pb; vn++;
+            }
           }
-          if (n > 0) root.YLG_TINT.ingestFrameColor(Math.round(r / n), Math.round(g / n), Math.round(b / n));
+          if (vn >= 4) root.YLG_TINT.ingestFrameColor(Math.round(vr / vn), Math.round(vg / vn), Math.round(vb / vn));
+          else if (n > 0) root.YLG_TINT.ingestFrameColor(Math.round(r / n), Math.round(g / n), Math.round(b / n));
         }
       }
       return true;
@@ -1359,6 +1469,11 @@
     ma.artSrc = "";
     ma.lastDraw = 0;
     ma.lastTintPush = 0;
+    ma.boxCache = null;
+    ma.halo = null;
+    ma.haloCtx = null;
+    ma.mask = null;
+    ma.maskKey = "";
     ma.videoBlockedSrc = "";
     if (ma.pollTimer !== null) { clearInterval(ma.pollTimer); ma.pollTimer = null; }
     unbindMusicVideo();
