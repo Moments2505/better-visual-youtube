@@ -12,7 +12,7 @@ args = parser.parse_args()
 manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
 assert len(manifest["description"]) <= 132, "Manifest description exceeds 132 characters"
 assert manifest["permissions"] == ["storage"]
-assert manifest["host_permissions"] == ["https://www.youtube.com/*", "https://music.youtube.com/*"]
+assert manifest["host_permissions"] == ["https://www.youtube.com/*"]
 assert manifest["optional_host_permissions"] == ["https://api.open-meteo.com/*", "https://geocoding-api.open-meteo.com/*"]
 files = [root / name for name in ("manifest.json", "LICENSE", "THIRD-PARTY-NOTICES.md")]
 for folder in ("assets", "src", "vendor", "_locales"):

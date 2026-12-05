@@ -1,12 +1,12 @@
 # Chrome Web Store Submission Kit — Better Visual for YouTube
 
-Use the verified assets and copy-paste answers below when submitting `dist/releases/Better-visual-Youtube-0.10.4.zip` on the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
+Use the verified assets and copy-paste answers below when submitting `dist/releases/Better-visual-Youtube-0.11.0.zip` on the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
 
 ---
 
 ## 1. Upload Files Checklist
 
-- **Extension ZIP package**: `dist/releases/Better-visual-Youtube-0.10.4.zip`
+- **Extension ZIP package**: `dist/releases/Better-visual-Youtube-0.11.0.zip`
 - **Store icon (`128×128`)**: `assets/icons/icon128.png`
 - **Promo tile (`440×280`, 24-bit RGB PNG)**: `docs/store/screenshots/promo-small-440x280.png`
 - **Screenshots (`1280×800`, 24-bit RGB PNG)**:
@@ -21,8 +21,8 @@ Use the verified assets and copy-paste answers below when submitting `dist/relea
 ## 2. Store Listing Tab
 
 - **Name**: `Better Visual for YouTube`
-- **Short Summary (`manifest.json` description — 103/132 chars)**:
-  `Give YouTube & YouTube Music a Liquid Glass look with Ambient Light, Sky themes, and smooth animations.`
+- **Short Summary (`manifest.json` description — 85/132 chars)**:
+  `Give YouTube a new look with Liquid Glass, Ambient Light and customizable animations.`
 - **Category**: `Make Chrome Yours` (or `Accessibility & Customization` / `Productivity` if Chrome asks)
 - **Language**: `English` (primary; Vietnamese localization built into `_locales/vi`)
 - **Official Links**:
@@ -82,7 +82,7 @@ QUYỀN RIÊNG TƯ: Không quảng cáo, không theo dõi lịch sử xem, khôn
 ### Single Purpose Description
 
 ```text
-Customizes the visual appearance of desktop YouTube (https://www.youtube.com/*) and YouTube Music (https://music.youtube.com/*) by rendering configurable Liquid Glass surfaces, on-device Ambient Light and black-bar auto-cropping, optional procedural sky backgrounds, and UI animations.
+Customizes the visual appearance of desktop YouTube (https://www.youtube.com/*) by rendering configurable Liquid Glass surfaces, on-device Ambient Light and black-bar auto-cropping, optional procedural sky backgrounds, and UI animations.
 ```
 
 ### Permission Justifications
@@ -92,9 +92,9 @@ Customizes the visual appearance of desktop YouTube (https://www.youtube.com/*) 
 Saves user appearance preferences, style profiles, and optional selected city name/coordinates in chrome.storage.local (with cached weather responses kept locally) and mirrors preferences across the user's signed-in Chrome/Edge profile via chrome.storage.sync.
 ```
 
-- **Host permissions (`https://www.youtube.com/*`, `https://music.youtube.com/*`)**:
+- **Host permission (`https://www.youtube.com/*`)**:
 ```text
-Needed to inject styles and client-side scripts on desktop YouTube and YouTube Music pages to apply Liquid Glass UI styling, discover the video/music player, sample video/album-art/thumbnail colors locally in memory for Ambient Light and black-bar auto-cropping, and control optional interface modes such as Immersive Cinema and Zen Watch. Excludes /embed/*, /live_chat*, and /tv*.
+Needed to inject styles and client-side scripts on desktop YouTube pages to apply Liquid Glass UI styling, discover the video player, sample video/thumbnail colors locally in memory for Ambient Light and black-bar auto-cropping, and control optional interface modes such as Immersive Cinema and Zen Watch. Excludes /embed/*, /live_chat*, and /tv*.
 ```
 
 - **Optional host permissions (`https://api.open-meteo.com/*`, `https://geocoding-api.open-meteo.com/*`)**:

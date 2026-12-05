@@ -2,13 +2,13 @@
 
 # Better Visual for YouTube
 
-A fresh look for YouTube and YouTube Music, with transparent glass surfaces, colour that follows your video or album art, and animations throughout the interface.
+A fresh look for YouTube, with transparent glass surfaces, colour that follows your video, and animations throughout the interface.
 
 **[Download latest release](https://github.com/Moments2505/better-visual-youtube/releases/latest)** · [Changelog](CHANGELOG.md) · [Tiếng Việt](README-VI.md) · [Report an issue](https://github.com/Moments2505/better-visual-youtube/issues)
 
 Free and open source, made for desktop Microsoft Edge and Google Chrome.
 
-**Latest release: [0.10.4](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.10.4).** Debugged directly on live Microsoft Edge to fix invisible `<video>` in YouTube Music Video Mode (zero-height `.html5-video-container` clipping), added full crystal Liquid Glass refraction, Auto-Dim & spring controls for YouTube Music's 2026 `<ytmusic-miniplayer>` bottom bar (with `100vh` scroll-through refraction matching the top headbar), restored ColorOS hover lift & cover zoom on 2026 Home `yt-lockup-view-model` cards, added continuous `0%`-CPU GPU Video Ambient waves with balanced contrast, dissolved the browse top-banner seam into Daylight Sky, and refined the collapsed mini-guide & player slide transition — verified live on Edge, 29/29 automated suites, and 9/9 Desktop Watch scenarios. [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.10.4.md)
+**Latest release: [0.11.0](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.11.0).** Streamlined back to pure desktop `https://www.youtube.com/*` only — YouTube Music (`music.youtube.com`) has been spun out into its own dedicated standalone extension (**Better Visual for YouTube Music**) to keep permissions minimal, popup controls focused, and both sites 100% conflict-free while retaining every `v0.9.2` Watch/Shorts Ambient Light, Liquid Glass, Optics, and Daylight Sky improvement (verified across 28/28 automated suites and 9/9 Desktop Watch lifecycle scenarios). [Release notes](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.11.0.md)
 
 ## A little more depth
 

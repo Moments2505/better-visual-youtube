@@ -157,22 +157,12 @@
     // Only YouTube's Appearance flag: do not observe extension attributes or subtree.
     themeObserver.observe(de, { attributes: true, attributeFilter: ["dark"] });
   }
-  function isSiteEnabled(s) {
-    if (!s || s.enabled === false) return false;
-    if (S && typeof S.isYouTubeMusicDocument === "function" && S.isYouTubeMusicDocument(doc) && s.youtubeMusicEnabled === false) {
-      return false;
-    }
-    return true;
-  }
-
   function applySettings(settings, opts) {
     var fromBackground = Boolean(opts && opts.fromBackground);
-    var raw = S.normalizeSettings(settings);
-    lastApplied = raw;
-    S.applySettingsToDocument(doc, raw); // sets data-ylg-enabled + data-ylg-ambient + vars
+    var s = S.normalizeSettings(settings);
+    lastApplied = s;
+    S.applySettingsToDocument(doc, s); // sets data-ylg-enabled + data-ylg-ambient + vars
     detectLowFx();
-    var siteOn = isSiteEnabled(raw);
-    var s = siteOn === raw.enabled ? raw : Object.assign({}, raw, { enabled: siteOn });
     if (s.enabled && isPageHidden()) {
       suspendForBackground();
       return;
@@ -273,10 +263,6 @@
       if (doc.readyState === "loading") {
         doc.addEventListener("DOMContentLoaded", function onDCL() {
           doc.removeEventListener("DOMContentLoaded", onDCL);
-          if (lastApplied && S.isYouTubeMusicDocument && S.isYouTubeMusicDocument(doc) && de.getAttribute("data-ylg-site") !== "music") {
-            S.applySettingsToDocument(doc, lastApplied);
-            applyAmbient(lastApplied);
-          }
           scheduleApply(0);
         });
       }
@@ -311,7 +297,7 @@
   }
 
   function onVisibilityChange() {
-    if (!isSiteEnabled(lastApplied)) {
+    if (!lastApplied || !lastApplied.enabled) {
       if (bgSuspended) {
         bgSuspended = false;
         if (de && de.removeAttribute) de.removeAttribute("data-ylg-bg-suspended");
@@ -328,14 +314,14 @@
   }
 
   function onPageHide() {
-    if (isSiteEnabled(lastApplied) && !bgSuspended) suspendForBackground();
+    if (lastApplied && lastApplied.enabled && !bgSuspended) suspendForBackground();
   }
 
   function scheduleApply(delayMs) {
     if (applyTimer !== null) return;
     applyTimer = setTimeout(function () {
       applyTimer = null;
-      if (!isSiteEnabled(lastApplied) || bgSuspended) return;
+      if (!lastApplied || !lastApplied.enabled || bgSuspended) return;
       try { ADAPTER && ADAPTER.applyAll && ADAPTER.applyAll(); } catch (e) {}
     }, delayMs || 0);
   }

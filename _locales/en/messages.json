@@ -6,19 +6,13 @@
     "message": "Better Visual"
   },
   "extDescription": {
-    "message": "Give YouTube & YouTube Music a Liquid Glass look with Ambient Light, Sky themes, and smooth animations."
+    "message": "Give YouTube a new look with Liquid Glass, Ambient Light and customizable animations."
   },
   "popupTitle": {
     "message": "Better Visual for YouTube"
   },
   "enableExtension": {
     "message": "Enable extension"
-  },
-  "youtubeMusicEnable": {
-    "message": "YouTube Music"
-  },
-  "youtubeMusicEnableAria": {
-    "message": "Enable on YouTube Music"
   },
   "styleProfilesHeading": {
     "message": "Style Profiles"

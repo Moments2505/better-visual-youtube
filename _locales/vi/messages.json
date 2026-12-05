@@ -6,19 +6,13 @@
     "message": "Better Visual"
   },
   "extDescription": {
-    "message": "Khoác diện mạo Liquid Glass cho YouTube & YouTube Music với Ambient Light, nền bầu trời và chuyển động mượt mà."
+    "message": "Khoác diện mạo mới cho YouTube với hiệu ứng kính lỏng Liquid Glass, ánh sáng môi trường Ambient Light và chuyển động tùy chỉnh."
   },
   "popupTitle": {
     "message": "Better Visual for YouTube"
   },
   "enableExtension": {
     "message": "Bật tiện ích"
-  },
-  "youtubeMusicEnable": {
-    "message": "YouTube Music"
-  },
-  "youtubeMusicEnableAria": {
-    "message": "Bật trên YouTube Music"
   },
   "styleProfilesHeading": {
     "message": "Cấu hình nhanh"

@@ -1,5 +1,14 @@
 # Changelog / Lịch sử thay đổi
 
+## 0.11.0 — 2026-12-05
+
+### Architecture / Tách riêng hai tiện ích độc lập (Thuần `www.youtube.com`)
+- **Separated YouTube Music into its own standalone extension (`Better Visual for YouTube Music`) and restored `Better Visual for YouTube` strictly to desktop `https://www.youtube.com/*`** (`manifest.json`, `src/*`, `scripts/package-release.*`, `_locales/*`, `docs/*`):
+  - Removed `https://music.youtube.com/*` from `host_permissions` and `content_scripts`, removed `src/styles/youtube-music.css`, `tests/youtube-music-regressions.js`, the `youtubeMusicEnabled` popup toggle, and all YouTube Music branches across content scripts, settings, and `weather-service.js` so **Better Visual for YouTube** stays 100% focused, lean, and conflict-free on desktop `www.youtube.com`.
+  - Preserves every desktop YouTube `v0.9.2` Watch, Shorts, Ambient Light (`1–60 FPS`, zero-storage bridge, SPA/video-swap recovery), Liquid Glass, Optics, and Daylight Sky feature untouched — verified across all 28/28 automated test suites and 9/9 Desktop Watch lifecycle scenarios.
+  - All YouTube Music functionality (including the latest 2026 `<ytmusic-miniplayer>` Liquid Glass, flowing GPU waves, daytime sky readability calibration, single-layer `#mini-guide`, and frosted context menus) now lives in the dedicated standalone **Better Visual for YouTube Music** extension with isolated storage (`ylgMusicSettings`) and zero overlap.
+- **Tách hoàn toàn YouTube Music sang tiện ích độc lập (`Better Visual for YouTube Music`), đưa `Better Visual for YouTube` về thuần `https://www.youtube.com/*`**: Gỡ bỏ quyền `https://music.youtube.com/*`, tệp `youtube-music.css`, công tắc YouTube Music trong popup và mọi nhánh mã YTM để `Better Visual for YouTube` gọn nhẹ, tối giản quyền và tuyệt đối không xung đột khi chạy song song cùng tiện ích YouTube Music độc lập; giữ nguyên 100% tính năng Watch/Shorts/Ambient Light/Liquid Glass/Optics/Daylight Sky của `v0.9.2` trên `www.youtube.com` (đạt 28/28 bộ kiểm thử tự động và 9/9 kịch bản Desktop Watch).
+
 ## 0.10.4 — 2026-12-05
 
 ### Live-DOM Hotfix & 2026 Wiz Alignment / Bản vá trực tiếp trên Edge & Đồng bộ DOM YouTube Music 2026

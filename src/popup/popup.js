@@ -220,7 +220,6 @@
     current = s;
     customIntent = s.tint === "custom";
     setChecked("ylg-enabled", s.enabled);
-    setChecked("ylg-youtube-music", s.youtubeMusicEnabled !== false);
     setSlider("ylg-blur", "ylg-blur-v", s.blur, px);
     setSlider("ylg-opacity", "ylg-opacity-v", opacityToSlider(s.opacity), pct);
     setSlider("ylg-refraction", "ylg-refraction-v", Math.round(s.refraction * 100), pct);
@@ -275,8 +274,6 @@
     var panel = document.querySelector(".ylg-panel");
     if (panel) panel.classList.toggle("is-disabled", !s.enabled);
     if (panel) panel.classList.toggle("amb-disabled", !amb.enabled);
-    var ytmToggle = $("ylg-youtube-music");
-    if (ytmToggle) ytmToggle.disabled = !s.enabled;
     var controls = document.querySelectorAll("#ylg-body input, #ylg-body button");
     var optics = s.optics || {};
     var colourOn = uiTint(s) === "custom";
@@ -422,9 +419,6 @@
 
     var master = $("ylg-enabled");
     if (master) master.addEventListener("change", function () { update({ enabled: this.checked }); });
-
-    var ytmToggle = $("ylg-youtube-music");
-    if (ytmToggle) ytmToggle.addEventListener("change", function () { update({ youtubeMusicEnabled: this.checked }); });
 
     bindSeg("ylg-theme", function (v) { update({ theme: v }); });
     bindSeg("ylg-tint", function (v) {

@@ -40,18 +40,8 @@
     return false;
   }
 
-  function isMusicPlayerOpen() {
-    try {
-      return !!document.querySelector(
-        'ytmusic-app-layout[player-page-open], ytmusic-player-page[open], ytmusic-player[player-ui-state="PLAYER_PAGE_OPEN"]'
-      );
-    } catch (e) { return false; }
-  }
-
   function activeVideo() {
-    var direct = document.querySelector(
-      "ytd-watch-flexy:not([hidden]) video.html5-main-video, #movie_player video.html5-main-video, #movie_player video, ytmusic-player video"
-    );
+    var direct = document.querySelector("ytd-watch-flexy:not([hidden]) video.html5-main-video, #movie_player video.html5-main-video, #movie_player video");
     if (direct) return direct;
     if (root.YLG_NAV && root.YLG_NAV.getPlayer) {
       try {
@@ -65,8 +55,7 @@
   function isWatchRoute() {
     var path = (root.location && root.location.pathname) || "";
     if (path.indexOf("/watch") === 0) return true;
-    if (document.querySelector("ytd-watch-flexy")) return true;
-    return isMusicPlayerOpen();
+    return !!document.querySelector("ytd-watch-flexy");
   }
 
   function setCinemaIdle(on) {
@@ -183,13 +172,8 @@
     }
 
     if ((reason === "schedule" || reason === "player-state") && !urlChanged) {
-      if (!isWatchRoute()) {
-        setCinemaIdle(false);
-        clearIdleTimer();
-        return;
-      }
-      if ((newlyBound || (reason === "player-state" && isMusicPlayerOpen())) && idleTimer === null && !isCinemaIdleNow()) {
-        var v = boundVideo || activeVideo();
+      if (newlyBound && idleTimer === null && !isCinemaIdleNow()) {
+        var v = boundVideo;
         if (v && !v.paused && !v.ended) {
           armIdleTimer();
         }

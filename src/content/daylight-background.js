@@ -5,44 +5,15 @@
   var root = typeof window !== "undefined" ? window : globalThis;
   if (root.YLG_DAYLIGHT) return;
   var started = false, host = null, timer = null, nextChangeAt = null, revision = 0;
-  var currentScene = null, moving = false, snapshot = null, unsubNav = null;
+  var currentScene = null, moving = false, snapshot = null;
   var renderer = null, rendererTried = false;
   var weather = null, weatherStatus = "off", weatherKey = "", weatherDue = 0, weatherPending = false, weatherRevision = 0;
   var reduced = root.matchMedia ? root.matchMedia("(prefers-reduced-motion: reduce)") : null;
   var forced = root.matchMedia ? root.matchMedia("(forced-colors: active)") : null;
   var scenes = ["auto", "morning", "day", "sunset", "night", "aurora"];
 
-  function isYouTubeMusic() {
-    try {
-      if (root.YLG_SETTINGS && typeof root.YLG_SETTINGS.isYouTubeMusicDocument === "function") {
-        return root.YLG_SETTINGS.isYouTubeMusicDocument(document);
-      }
-      if (root.location && root.location.hostname === "music.youtube.com") return true;
-      var de = document.documentElement;
-      if (de && de.getAttribute && de.getAttribute("data-ylg-site") === "music") return true;
-      return !!(document.querySelector && document.querySelector("ytmusic-app"));
-    } catch (_) { return false; }
-  }
-  function isMusicPlayerOpen() {
-    try {
-      return !!(document.querySelector && document.querySelector(
-        'ytmusic-app-layout[player-page-open], ytmusic-app-layout[player-fullscreened], ' +
-        'ytmusic-player-page[open], ytmusic-player-page[player-fullscreened], ' +
-        'ytmusic-player[player-ui-state="PLAYER_PAGE_OPEN"], ytmusic-player[player-ui-state="FULLSCREEN"]'
-      ));
-    } catch (_) { return false; }
-  }
   function eligiblePage() {
     var path = (root.location && root.location.pathname) || "";
-    if (isYouTubeMusic()) {
-      if (isMusicPlayerOpen()) return false;
-      if (path === "/" || path === "/explore" || path === "/library" || path === "/search" ||
-          path === "/playlist" || path === "/moods_and_genres" || path === "/charts" ||
-          path === "/new_releases" || path === "/history" || path === "/podcasts" || path === "/episodes") {
-        return true;
-      }
-      return /^\/(?:library|browse|channel)\/[^/]+(?:\/|$)/i.test(path);
-    }
     if (path === "/" || path === "/results" || path === "/playlist" || path === "/gaming" || path === "/podcasts" || path === "/courses") return true;
     if (/^\/feed\/[a-z0-9_-]+(?:\/|$)/i.test(path)) return true;
     return /^\/(?:@[^/]+|(?:channel|c|user)\/[^/]+)(?:\/|$)/.test(path);
@@ -207,10 +178,6 @@
     clearTimer();
     unmount();
   }
-  function onNavChange(info) {
-    if (!started) return;
-    if (isYouTubeMusic() || (info && info.reason === "player-state")) refresh();
-  }
   function init() {
     if (started) return;
     started = true;
@@ -221,9 +188,6 @@
     root.addEventListener("popstate", refresh);
     root.addEventListener("resize", resized);
     root.addEventListener("focus", focused);
-    if (root.YLG_NAV && typeof root.YLG_NAV.onNavigation === "function" && !unsubNav) {
-      unsubNav = root.YLG_NAV.onNavigation(onNavChange);
-    }
     mediaListen(reduced, true); mediaListen(forced, true);
     refresh();
   }
@@ -244,7 +208,6 @@
     started = false;
     resetWeather();
     clearTimer(); unmount();
-    if (unsubNav) { try { unsubNav(); } catch (_) {} unsubNav = null; }
     document.removeEventListener("visibilitychange", refresh);
     document.removeEventListener("yt-navigate-finish", refresh);
     document.removeEventListener("yt-navigate-start", navigationStart);

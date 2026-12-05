@@ -2,13 +2,13 @@
 
 # Better Visual for YouTube
 
-Thêm một diện mạo mới cho YouTube và YouTube Music với lớp kính trong, ánh sáng theo video/ảnh bìa và chuyển động mượt mà trên giao diện.
+Thêm một diện mạo mới cho YouTube với lớp kính trong, ánh sáng theo video và chuyển động mượt mà trên giao diện.
 
 **[Tải bản mới nhất](https://github.com/Moments2505/better-visual-youtube/releases/latest)** · [Changelog](CHANGELOG.md) · [English](README.md) · [Báo lỗi](https://github.com/Moments2505/better-visual-youtube/issues)
 
 Tiện ích miễn phí, mã nguồn mở, dành cho Microsoft Edge và Google Chrome trên máy tính.
 
-**Bản chính thức mới nhất: [0.10.4](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.10.4).** Bản vá kiểm chứng trực tiếp trên Microsoft Edge thật: sửa triệt để lỗi mất `<video>` ở chế độ Video YouTube Music (do `.html5-video-container` cao `0px` bị cắt `overflow: hidden`), hỗ trợ trọn vẹn thanh phát đáy mới `<ytmusic-miniplayer>` với hiệu ứng kính khúc xạ nội dung cuộn y hệt headbar + Auto-Dim + nút lò xo, khôi phục hover nổi & zoom ảnh cho thẻ Trang chủ 2026 `yt-lockup-view-model`, bổ sung 2 lớp sóng Video Ambient Light chạy GPU liên tục cân bằng sáng không cháy trắng, hòa mượt mép ảnh nền trên vào Daylight Sky, và tinh chỉnh mini-guide gọn sạch không thanh cuộn ngang — kiểm chứng trực tiếp trên Edge thật, 29/29 bộ test tự động và 9/9 hồi quy YouTube Desktop. [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.10.4.md)
+**Bản chính thức mới nhất: [0.11.0](https://github.com/Moments2505/better-visual-youtube/releases/tag/v0.11.0).** Tách riêng phần YouTube Music sang tiện ích độc lập (**Better Visual for YouTube Music**) và tinh gọn **Better Visual for YouTube** trở lại thuần `https://www.youtube.com/*` (tối giản quyền truy cập, popup gọn đúng tính năng YouTube Desktop, không bao giờ xung đột giữa 2 trang) trong khi giữ nguyên 100% các nâng cấp Watch/Shorts Ambient Light, Liquid Glass, Optics và Daylight Sky từ `v0.9.2` — kiểm chứng 28/28 bộ test tự động và 9/9 kịch bản Desktop Watch. [Chi tiết phiên bản](https://github.com/Moments2505/better-visual-youtube/blob/main/docs/releases/v0.11.0.md)
 
 ## Thêm chiều sâu cho giao diện
 

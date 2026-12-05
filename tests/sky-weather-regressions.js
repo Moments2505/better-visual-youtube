@@ -87,12 +87,9 @@ test("sender boundary rejects other origins, subframes and page attempts to use 
     {id:"test",url:"https://www.youtube.com/",frameId:1},{id:"test",url:"https://www.youtube.com/watch?v=x",frameId:0},
     {id:"test",url:"https://www.youtube.com/shorts/123",frameId:0},{id:"test",url:"https://www.youtube.com/embed/abc",frameId:0},
     {id:"test",url:"https://www.youtube.com/@",frameId:0},{id:"test",url:"https://www.youtube.com/channel/",frameId:0},
-    {id:"test",url:"https://www.youtube.com/c/",frameId:0},{id:"test",url:"https://www.youtube.com/user/",frameId:0},
-    {id:"test",url:"https://music.youtube.com/",frameId:1},{id:"test",url:"https://music.youtube.com/watch?v=x",frameId:0},
-    {id:"test",url:"https://music.youtube.com/channel/",frameId:0},{id:"test",url:"https://music.youtube.com/browse/",frameId:0}])assert.equal((await h.send(undefined,sender)).ignored,true,sender.url);
+    {id:"test",url:"https://www.youtube.com/c/",frameId:0},{id:"test",url:"https://www.youtube.com/user/",frameId:0}])assert.equal((await h.send(undefined,sender)).ignored,true,sender.url);
   assert.equal((await h.send({type:"ylg:city-search",name:"Hanoi"},{id:"test",url:"https://www.youtube.com/",frameId:0})).ignored,true);
   assert.equal((await h.send({type:"ylg:city-search",name:"Hanoi"},{id:"test",url:"https://www.youtube.com/@YouTube",frameId:0})).ignored,true);
-  assert.equal((await h.send({type:"ylg:city-search",name:"Hanoi"},{id:"test",url:"https://music.youtube.com/",frameId:0})).ignored,true);
   assert.equal(h.requests.length,0);
   for(const okUrl of [
     "https://www.youtube.com/",
@@ -101,15 +98,7 @@ test("sender boundary rejects other origins, subframes and page attempts to use 
     "https://www.youtube.com/@lolesports_vn/videos",
     "https://www.youtube.com/channel/UC123/videos",
     "https://www.youtube.com/c/example",
-    "https://www.youtube.com/user/example/playlists",
-    "https://music.youtube.com/",
-    "https://music.youtube.com/explore",
-    "https://music.youtube.com/library",
-    "https://music.youtube.com/library/playlists",
-    "https://music.youtube.com/search?q=lofi",
-    "https://music.youtube.com/playlist?list=PL1",
-    "https://music.youtube.com/browse/FEmusic_explore",
-    "https://music.youtube.com/channel/UC123"
+    "https://www.youtube.com/user/example/playlists"
   ]){
     assert.equal((await h.send(undefined,{id:"test",url:okUrl,frameId:0})).status,"current",okUrl);
   }

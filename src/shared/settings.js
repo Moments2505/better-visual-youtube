@@ -75,7 +75,6 @@
     "respectReducedMotion": false,
     "theme": "dark",
     "tint": "auto",
-    "youtubeMusicEnabled": true,
     "zenWatch": true
   };
 
@@ -495,18 +494,7 @@
     applyTintChannels(de, "media", chromeState.accent);
   }
 
-  var WATCH_RIM_SELECTOR = "ytd-watch-flexy ytd-watch-metadata, ytd-watch-flexy #secondary, ytd-watch-flexy ytd-playlist-panel-renderer, ytd-watch-flexy ytd-comments, ytd-watch-flexy ytd-engagement-panel-section-list-renderer, ytd-watch-flexy ytd-live-chat-frame, ytd-miniplayer, ytmusic-miniplayer, ytmusic-player-bar, ytmusic-player-page #side-panel, ytmusic-nav-bar, ytmusic-guide-renderer";
-
-  function isYouTubeMusicDocument(doc) {
-    try {
-      var loc = (doc && doc.defaultView && doc.defaultView.location) || root.location;
-      if (loc && loc.hostname === "music.youtube.com") return true;
-      var de = doc && doc.documentElement;
-      if (de && de.getAttribute && de.getAttribute("data-ylg-site") === "music") return true;
-      if (doc && typeof doc.querySelector === "function" && doc.querySelector("ytmusic-app")) return true;
-    } catch (e) {}
-    return false;
-  }
+  var WATCH_RIM_SELECTOR = "ytd-watch-flexy ytd-watch-metadata, ytd-watch-flexy #secondary, ytd-watch-flexy ytd-playlist-panel-renderer, ytd-watch-flexy ytd-comments, ytd-watch-flexy ytd-engagement-panel-section-list-renderer, ytd-watch-flexy ytd-live-chat-frame, ytd-miniplayer";
 
   function applyAmbientRim(doc, syncEnabled) {
     var de = doc && doc.documentElement;
@@ -566,12 +554,11 @@
   }
 
   /** Resolve Auto against YouTube Appearance, not the operating system.
-   * YouTube represents light mode by the absence of html[dark]; YouTube Music
-   * is dark-native even when html[dark] is omitted. */
+   * YouTube represents light mode by the absence of html[dark]. */
   function applyThemeToDocument(doc, preference) {
     var de = doc.documentElement;
     var theme = preference === "dark" || preference === "light" ? preference
-      : ((de.hasAttribute && de.hasAttribute("dark")) || isYouTubeMusicDocument(doc) ? "dark" : "light");
+      : (de.hasAttribute && de.hasAttribute("dark") ? "dark" : "light");
     de.setAttribute("data-ylg-theme-preference", preference || "auto");
     de.setAttribute("data-ylg-theme", theme);
     syncChromeScrim(doc, theme);
@@ -584,15 +571,8 @@
     var px = function (n) { return Math.round(n * 100) / 100 + "px"; };
     var setProp = function (k, v) { de.style.setProperty(k, v); };
 
-    var isMusic = isYouTubeMusicDocument(doc);
-    var effectiveEnabled = isMusic ? !!(s.enabled && s.youtubeMusicEnabled !== false) : !!s.enabled;
-
-    if (de.setAttribute) {
-      de.setAttribute("data-ylg-site", isMusic ? "music" : "youtube");
-    }
-
     var opt = s.optics || {};
-    var opticsOn = !!(effectiveEnabled && opt.enabled !== false);
+    var opticsOn = !!(s.enabled !== false && opt.enabled !== false);
     de.setAttribute("data-ylg-optics", opticsOn ? "on" : "off");
     de.setAttribute("data-ylg-optics-request-aberration", (opticsOn && opt.aberration !== false) ? "1" : "0");
     de.setAttribute("data-ylg-optics-request-magnify", (opticsOn && opt.magnify !== false) ? "1" : "0");
@@ -600,7 +580,7 @@
     // --ylg-aberration-px is intentionally NOT written any more: schema 8 audit
     // confirmed no stylesheet consumes it (the optics layer reads the
     // data-ylg-optics-request-* attributes and its own inline props instead).
-    de.setAttribute("data-ylg-enabled", effectiveEnabled ? "true" : "false");
+    de.setAttribute("data-ylg-enabled", s.enabled ? "true" : "false");
     // Glass is an explicit visual preference. System mode can opt into solid
     // surfaces; forced-colour palettes remain controlled by their own CSS.
     de.setAttribute("data-ylg-system-motion", s.respectReducedMotion ? "follow" : "ignore");
@@ -613,19 +593,19 @@
     // while interface motion is off. Re-enabling motion restores that choice.
     de.setAttribute("data-ylg-hover", s.motion && s.hoverEffects ? "on" : "off");
 
-    // Ambient gate is INDEPENDENT of glass styling; master + site toggle gate both.
-    var ambOn = !!(effectiveEnabled && s.ambientLight && s.ambientLight.enabled);
+    // Ambient gate is INDEPENDENT of glass styling; master toggle gates both.
+    var ambOn = !!(s.enabled && s.ambientLight && s.ambientLight.enabled);
     de.setAttribute("data-ylg-ambient", ambOn ? "on" : "off");
     de.setAttribute("data-ylg-ambient-quality", s.ambientLight.quality);
     applyAmbientRim(doc, !!(ambOn && s.ambientLight.glassSync));
 
-    if (effectiveEnabled && s.hideShortsShelf) de.setAttribute("data-ylg-hide-shorts", "true");
+    if (s.enabled && s.hideShortsShelf) de.setAttribute("data-ylg-hide-shorts", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-hide-shorts");
-    if (effectiveEnabled && s.zenWatch) de.setAttribute("data-ylg-zen-watch", "true");
+    if (s.enabled && s.zenWatch) de.setAttribute("data-ylg-zen-watch", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-zen-watch");
-    if (effectiveEnabled && s.cardHalo && s.hoverEffects && s.motion) de.setAttribute("data-ylg-card-halo", "true");
+    if (s.enabled && s.cardHalo && s.hoverEffects && s.motion) de.setAttribute("data-ylg-card-halo", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-card-halo");
-    if (effectiveEnabled && s.floatingPlayerFrame) de.setAttribute("data-ylg-player-frame", "true");
+    if (s.enabled && s.floatingPlayerFrame) de.setAttribute("data-ylg-player-frame", "true");
     else if (de.removeAttribute) de.removeAttribute("data-ylg-player-frame");
 
     setProp("--ylg-blur", px(s.blur));
@@ -1209,7 +1189,6 @@
     parseImportedSettingsPayload: parseImportedSettingsPayload,
     t: translateMessage,
     hydrateI18n: hydrateI18n,
-    isYouTubeMusicDocument: isYouTubeMusicDocument,
     applySettingsToDocument: applySettingsToDocument,
     setMediaTint: setMediaTint,
     setAmbientRim: setAmbientRim,

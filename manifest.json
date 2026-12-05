@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Better Visual for YouTube",
   "short_name": "Better Visual",
-  "version": "0.10.4",
+  "version": "0.11.0",
   "default_locale": "en",
-  "description": "Give YouTube & YouTube Music a Liquid Glass look with Ambient Light, Sky themes, and smooth animations.",
+  "description": "Give YouTube a new look with Liquid Glass, Ambient Light and customizable animations.",
   "minimum_chrome_version": "121",
   "background": {
     "service_worker": "src/background/service-worker.js"
@@ -19,8 +19,7 @@
     "storage"
   ],
   "host_permissions": [
-    "https://www.youtube.com/*",
-    "https://music.youtube.com/*"
+    "https://www.youtube.com/*"
   ],
   "content_scripts": [
     {
@@ -104,34 +103,6 @@
       "run_at": "document_start",
       "all_frames": false,
       "world": "MAIN"
-    },
-    {
-      "matches": [
-        "https://music.youtube.com/*"
-      ],
-      "js": [
-        "src/shared/settings.js",
-        "src/shared/sky-environment.js",
-        "src/ambient/ambient-controller.js",
-        "src/content/selector-registry.js",
-        "src/content/dom-adapter.js",
-        "src/content/navigation.js",
-        "src/content/tint-sampler.js",
-        "src/content/micro-interactions.js",
-        "src/content/card-halo.js",
-        "src/content/sky-renderer.js",
-        "src/content/daylight-background.js",
-        "src/content/experience-controls.js",
-        "src/content/bootstrap.js"
-      ],
-      "css": [
-        "src/glass/glass-tokens.css",
-        "src/styles/daylight-background.css",
-        "src/styles/experience-features.css",
-        "src/styles/youtube-music.css"
-      ],
-      "run_at": "document_start",
-      "all_frames": false
     }
   ],
   "action": {

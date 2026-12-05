@@ -137,17 +137,9 @@
     var g = generation;
     pruneDetached();
     SEL.invalidate(); // fresh queries each pass (DOM changes under us)
-    var isMusicSite = false;
     try {
       var de = document.documentElement;
       if (de && de.setAttribute) {
-        isMusicSite = (root.YLG_SETTINGS && typeof root.YLG_SETTINGS.isYouTubeMusicDocument === "function")
-          ? root.YLG_SETTINGS.isYouTubeMusicDocument(document)
-          : ((typeof location !== "undefined" && location && location.hostname === "music.youtube.com") ||
-             !!(document.querySelector && document.querySelector("ytmusic-app")));
-        if (isMusicSite && de.getAttribute("data-ylg-site") !== "music") {
-          de.setAttribute("data-ylg-site", "music");
-        }
         var frosted = (document.getElementById && document.getElementById("frosted-glass")) ||
           (document.querySelector && document.querySelector("#frosted-glass"));
         if (frosted) de.setAttribute("data-ylg-frosted-glass", "1");
@@ -159,15 +151,11 @@
 
     // --- P0: header + search + sidebar + chips ---
     var masthead = SEL.query("masthead");
-    if (masthead) tag(masthead, "hero", { refract: !isMusicSite });
+    if (masthead) tag(masthead, "hero", { refract: true });
     var search = SEL.query("searchBoxContainer") || SEL.query("searchForm");
-    if (search) tag(search, "hero", { refract: !isMusicSite, interactive: true });
+    if (search) tag(search, "hero", { refract: true, interactive: true });
     var guideContent = SEL.query("guideContent") || SEL.query("guide");
-    if (guideContent) tag(guideContent, "hero", { refract: !isMusicSite });
-    var musicMiniGuide = SEL.query("musicMiniGuide");
-    if (musicMiniGuide) tag(musicMiniGuide, "hero", { refract: false });
-    var musicPlayerBar = SEL.query("musicPlayerBar");
-    if (musicPlayerBar) tag(musicPlayerBar, "hero", { refract: false });
+    if (guideContent) tag(guideContent, "hero", { refract: true });
 
     var chips = SEL.queryAll("chip");
     for (var c = 0; c < chips.length && c < 40; c++) tag(chips[c], "chip");
@@ -199,7 +187,7 @@
     if (generation !== startGen) return;
     try {
       var t = e.target;
-      if (t && t.closest && t.closest("ytd-searchbox, #search-container, form#search-form, ytmusic-search-box")) {
+      if (t && t.closest && t.closest("ytd-searchbox, #search-container, form#search-form")) {
         var host = SEL && (SEL.query("searchBoxContainer") || SEL.query("searchForm"));
         if (host) host.setAttribute("data-ylg-search-focus", "1");
       }

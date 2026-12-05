@@ -1,8 +1,8 @@
 # Better Visual for YouTube — Chính sách quyền riêng tư
 
-Nhà phát triển: QuanNguyen. Cập nhật: 4 tháng 12 năm 2026.
+Nhà phát triển: QuanNguyen. Cập nhật: 21 tháng 11 năm 2026.
 
-Better Visual for YouTube bổ sung hiệu ứng kính, chuyển động và Ambient Light cho YouTube và YouTube Music trên máy tính. Bạn không cần tạo tài khoản để sử dụng.
+Better Visual for YouTube bổ sung hiệu ứng kính, chuyển động và Ambient Light cho YouTube trên máy tính. Bạn không cần tạo tài khoản để sử dụng.
 
 ## Dữ liệu xử lý trên thiết bị
 
@@ -27,7 +27,7 @@ Bạn có thể sao chép góp ý hoặc mở bản nháp trong ứng dụng ema
 ## Quyền truy cập
 
 - Storage (`storage`): lưu cài đặt cục bộ (`chrome.storage.local`) và đồng bộ tùy chọn giao diện qua hồ sơ trình duyệt đã đăng nhập (`chrome.storage.sync`).
-- Truy cập `https://www.youtube.com/*` và `https://music.youtube.com/*`: áp dụng giao diện, nhận diện trình phát và tạo hiệu ứng đã chọn trên YouTube và YouTube Music máy tính.
+- Truy cập `https://www.youtube.com/*`: áp dụng giao diện, nhận diện trình phát và tạo hiệu ứng đã chọn trên YouTube máy tính.
 - Quyền tùy chọn với `https://api.open-meteo.com/*` và `https://geocoding-api.open-meteo.com/*`: lấy thời tiết và tìm thành phố chỉ khi bạn chủ động bật/dùng các mục này. Có thể thu hồi quyền bất cứ lúc nào trong phần quản lý quyền truy cập website của tiện ích.
 
 Extension không yêu cầu quyền truy cập tất cả website hoặc quyền đọc lịch sử trình duyệt.
